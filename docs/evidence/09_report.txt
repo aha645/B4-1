@@ -1,0 +1,68 @@
+# (1) 실제 로그
+
+$ runuser -u agent-admin -- /home/agent-admin/agent-app/bin/report.sh
+====== STATISTICS REPORT ======
+[CPU]
+Average : 10.7%
+Maximum : 67.6% at 2026-12-12 15:48:02
+Minimum : 0.2% at 2026-12-12 15:52:02
+[Memory]
+Average : 6.3%
+Maximum : 17.6% at 2026-12-12 15:48:06
+Minimum : 3.6% at 2026-12-12 15:51:59
+[Disk]
+Average : 1.0%
+Maximum : 1.0% at 2026-12-12 15:46:02
+Minimum : 1.0% at 2026-12-12 15:46:02
+[Samples]
+Data Points: 19 samples
+Period     : 2026-12-12 15:46:02 ~ 2026-12-12 15:55:02
+
+# (2) 손계산 가능한 예시 로그(평균 CPU 18.1, MEM 6.0)
+
+$ runuser -u agent-admin -- /home/agent-admin/agent-app/bin/report.sh -f /tmp/sample.log
+[WARNING] skipped 1 malformed line(s)
+====== STATISTICS REPORT ======
+[CPU]
+Average : 18.1%
+Maximum : 25.3% at 2026-02-25 14:00:01
+Minimum : 10.2% at 2026-02-25 13:58:01
+[Memory]
+Average : 6.0%
+Maximum : 9.8% at 2026-02-25 14:00:01
+Minimum : 3.2% at 2026-02-25 13:58:01
+[Disk]
+Average : 23.0%
+Maximum : 23.0% at 2026-02-25 13:58:01
+Minimum : 23.0% at 2026-02-25 13:58:01
+[Samples]
+Data Points: 3 samples
+Period     : 2026-02-25 13:58:01 ~ 2026-02-25 14:00:01
+
+# (3) 구간 지정
+
+$ runuser -u agent-admin -- /home/agent-admin/agent-app/bin/report.sh -f /tmp/sample.log -s '2026-02-25 13:59' -e '2026-02-25 13:59:30'
+[WARNING] skipped 1 malformed line(s)
+====== STATISTICS REPORT ======
+[CPU]
+Average : 18.7%
+Maximum : 18.7% at 2026-02-25 13:59:01
+Minimum : 18.7% at 2026-02-25 13:59:01
+[Memory]
+Average : 5.0%
+Maximum : 5.0% at 2026-02-25 13:59:01
+Minimum : 5.0% at 2026-02-25 13:59:01
+[Disk]
+Average : 23.0%
+Maximum : 23.0% at 2026-02-25 13:59:01
+Minimum : 23.0% at 2026-02-25 13:59:01
+[Samples]
+Data Points: 1 samples
+Period     : 2026-02-25 13:59:01 ~ 2026-02-25 13:59:01
+
+$ runuser -u agent-admin -- /home/agent-admin/agent-app/bin/report.sh -f /tmp/sample.log -s 2026-13-01; echo exit=$?
+[ERROR] 잘못된 시작 시각: 2026-13-01
+exit=1
+
+[PASS] 평균 계산 일치
+[PASS] 구간 샘플 1개

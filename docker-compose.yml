@@ -1,0 +1,22 @@
+name: b4-1
+services:
+  agent-server:
+    build: .
+    image: agent-server:b4-1
+    platform: linux/amd64
+    container_name: agent-server
+    hostname: agent-server
+    init: true                 # 고아/좀비 프로세스 회수
+    cap_add: [NET_ADMIN]       # 컨테이너 내부 UFW(iptables) 설정에 필요
+    ports:                     # 호스트의 루프백에만 공개
+      - "127.0.0.1:20022:20022"
+      - "127.0.0.1:15034:15034"
+    volumes:
+      - agent-log:/var/log/agent-app
+      - agent-archive:/var/log/monitor
+    logging:
+      driver: json-file
+      options: { max-size: "10m", max-file: "3" }
+volumes:
+  agent-log:
+  agent-archive:

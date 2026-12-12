@@ -1,0 +1,22 @@
+
+$ cat /etc/ssh/sshd_config.d/00-agent.conf
+Port 20022
+PermitRootLogin no
+
+$ sshd -T | grep -E '^(port|permitrootlogin) '
+port 20022
+permitrootlogin no
+
+$ ss -tlnp | grep sshd
+LISTEN 0      128          0.0.0.0:20022      0.0.0.0:*    users:(("sshd",pid=6,fd=3))
+LISTEN 0      128             [::]:20022         [::]:*    users:(("sshd",pid=6,fd=4))
+
+$ ssh -p 20022 agent-admin@127.0.0.1 id
+uid=1000(agent-admin) gid=1002(agent-admin) groups=1002(agent-admin),1000(agent-common),1001(agent-core)
+
+$ ssh -p 20022 root@127.0.0.1 id   (유효한 키를 등록한 상태)
+root@127.0.0.1: Permission denied (publickey,password).
+
+[PASS] 일반 계정 SSH 접속 허용
+[PASS] root SSH 접속 차단
+[PASS] 22번 포트는 리슨하지 않음

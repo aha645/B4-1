@@ -1,0 +1,8 @@
+# 과제 제공 바이너리(용량, 배포 권한 문제로 올리지 않음). 폴더만 유지한다.
+app/*
+!app/.gitkeep
+agent-app.zip
+
+# macOS / 편집기
+.DS_Store
+.vscode/

@@ -1,0 +1,23 @@
+# (1) 기본 한도(10MB) 경계: 10MB 파일에 한 줄이 추가되면 회전
+
+$ ls -l /tmp/rot
+total 4
+-rw-r--r-- 1 agent-admin agent-admin 10485760 Dec 12 15:55 monitor.20261212-155506.log
+-rw-r--r-- 1 agent-admin agent-admin       61 Dec 12 15:55 monitor.log
+[PASS] 10MB 도달 시 회전
+
+# (2) 개수 제한: 한도를 100바이트로 낮춰 매번 회전시키며 13회 실행
+
+$ ls -l /tmp/rot
+total 40
+-rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 15:55 monitor.20261212-155512.log
+-rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 15:55 monitor.20261212-155513.log
+-rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 15:55 monitor.20261212-155514.log
+-rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 15:55 monitor.20261212-155515.log
+-rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 15:55 monitor.20261212-155516.log
+-rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 15:55 monitor.20261212-155517.log
+-rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 15:55 monitor.20261212-155518.log
+-rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 15:55 monitor.20261212-155519.log
+-rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 15:55 monitor.20261212-155520.log
+-rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 15:55 monitor.log
+[PASS] 현재 파일 포함 10개 유지

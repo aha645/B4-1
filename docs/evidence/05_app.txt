@@ -1,0 +1,41 @@
+
+$ runuser -l agent-admin -c 'env | grep ^AGENT_'
+AGENT_UPLOAD_DIR=/home/agent-admin/agent-app/upload_files
+AGENT_PORT=15034
+AGENT_KEY_PATH=/home/agent-admin/agent-app/api_keys/t_secret.key
+AGENT_HOME=/home/agent-admin/agent-app
+AGENT_LOG_DIR=/var/log/agent-app
+
+$ runuser -u agent-admin -- cat /home/agent-admin/agent-app/api_keys/t_secret.key
+agent_api_key_test
+
+$ docker logs agent-server   (Boot Sequence)
+>>> Starting Agent Boot Sequence...
+[1/5] Checking User Account               [OK]
+   ... Running as service user 'agent-admin' (uid=1000)
+[2/5] Verifying Environment Variables     [OK]
+   ... All required Envs correct
+[3/5] Checking Required Files             [OK]
+   ... Verified 'secret.key' with correct key string.
+[4/5] Checking Port Availability          [OK]
+   ... Port 15034 is available.
+[5/5] Verifying Log Permission            [OK]
+   ... Log directory is writable: /var/log/agent-app
+------------------------------------------------------------
+All Boot Checks Passed!
+Agent READY
+2026-12-12 15:52:31,988 [INFO] [SafetyGuard] Process priority lowered (nice=10).
+2026-12-12 15:52:31,989 [INFO] Agent listening at port 15034
+
+$ ss -tlnp | grep 15034
+LISTEN 1      1            0.0.0.0:15034      0.0.0.0:*                               
+
+$ ps -o user,pid,ppid,ni,args -C agent-app-linux-x86
+USER         PID    PPID  NI COMMAND
+agent-a+     270     269   0 /home/agent-admin/agent-app/agent-app-linux-x86
+agent-a+     272     270  10 /home/agent-admin/agent-app/agent-app-linux-x86
+
+[PASS] Agent READY 출력
+[PASS] Boot 5단계 모두 [OK]
+[PASS] 0.0.0.0:15034 LISTEN
+[PASS] root 로는 앱이 기동되지 않음

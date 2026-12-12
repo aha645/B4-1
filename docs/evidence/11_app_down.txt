@@ -1,0 +1,20 @@
+# Ctrl+C(SIGINT)로 앱을 종료한 뒤의 관제 결과
+
+$ pkill -INT -n -x agent-app-linux; sleep 3; pgrep -x agent-app-linux || echo '앱 프로세스 없음'
+앱 프로세스 없음
+
+$ runuser -u agent-admin -- /home/agent-admin/agent-app/bin/monitor.sh; echo exit=$?
+====== SYSTEM MONITOR RESULT ======
+
+[HEALTH CHECK]
+Checking process 'agent-app-linux-x86'... [FAIL]
+[2026-12-12 15:55:29] [ERROR] process 'agent-app-linux-x86' is not running
+exit=1
+
+# 다음 분 cron 실행이 실패 사유를 남기는지 확인
+
+$ tail -n 2 /var/log/agent-app/monitor_error.log
+[2026-12-12 15:56:01] [ERROR] process 'agent-app-linux-x86' is not running
+
+[PASS] 프로세스 이상이면 실패 종료
+[PASS] cron 실패 사유 기록

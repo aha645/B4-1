@@ -1,0 +1,31 @@
+
+$ crontab -l -u agent-admin
+SHELL=/bin/bash
+AGENT_HOME=/home/agent-admin/agent-app
+AGENT_PORT=15034
+AGENT_LOG_DIR=/var/log/agent-app
+# 매분 관제. 지표는 monitor.log 에, 실패 사유(stderr)는 monitor_error.log 에 남는다.
+* * * * * /home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log
+# 매일 03:10 로그 보존 정책(보너스 2)
+10 3 * * * /home/agent-admin/agent-app/bin/log_retention.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log
+
+$ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log; tail -n 3 /var/log/agent-app/monitor.log
+2026-12-12 15:52:55
+16
+[2026-12-12 15:52:39] PID:272 CPU:2.4% MEM:4.0% DISK_USED:1%
+[2026-12-12 15:52:46] PID:272 CPU:50.6% MEM:17.2% DISK_USED:1%
+[2026-12-12 15:52:54] PID:272 CPU:2.4% MEM:5.3% DISK_USED:1%
+
+# 수동 실행 없이 130초 대기
+
+$ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log; tail -n 5 /var/log/agent-app/monitor.log
+2026-12-12 15:55:05
+19
+[2026-12-12 15:52:46] PID:272 CPU:50.6% MEM:17.2% DISK_USED:1%
+[2026-12-12 15:52:54] PID:272 CPU:2.4% MEM:5.3% DISK_USED:1%
+[2026-12-12 15:53:02] PID:272 CPU:2.4% MEM:5.2% DISK_USED:1%
+[2026-12-12 15:54:03] PID:272 CPU:1.0% MEM:4.1% DISK_USED:1%
+[2026-12-12 15:55:02] PID:272 CPU:2.4% MEM:5.0% DISK_USED:1%
+
+[PASS] cron 으로 2줄 이상 증가 (16 -> 19)
+[PASS] 형식에 맞지 않는 줄 없음

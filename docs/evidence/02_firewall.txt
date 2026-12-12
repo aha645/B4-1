@@ -1,0 +1,23 @@
+
+$ ufw status verbose
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), deny (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+20022/tcp                  ALLOW IN    Anywhere                   # SSH
+15034/tcp                  ALLOW IN    Anywhere                   # APP
+20022/tcp (v6)             ALLOW IN    Anywhere (v6)              # SSH
+15034/tcp (v6)             ALLOW IN    Anywhere (v6)              # APP
+
+
+$ ss -ltn | grep 8080   (시험용 서비스)
+LISTEN 0      128          0.0.0.0:8080       0.0.0.0:*          
+LISTEN 0      128             [::]:8080          [::]:*          
+
+# 별도 컨테이너에서 접속 시험
+[PASS] 20022/tcp open
+[PASS] 15034/tcp open
+[PASS] 8080/tcp blocked

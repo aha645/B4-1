@@ -1,0 +1,33 @@
+$ docker restart agent-server
+[PASS] 재시작 후 앱 자동 기동
+====== SYSTEM MONITOR RESULT ======
+
+[HEALTH CHECK]
+Checking process 'agent-app-linux-x86'... [OK] (PID: 393)
+Checking port 15034... [OK]
+Checking firewall... [OK] (active)
+
+[RESOURCE MONITORING]
+CPU Usage : 1.6%
+MEM Usage : 3.6%
+DISK Used : 1%
+
+
+====== STATISTICS REPORT ======
+[CPU]
+Average : 10.3%
+Maximum : 67.6% at 2026-12-12 15:48:02
+Minimum : 0.2% at 2026-12-12 15:52:02
+[Memory]
+Average : 6.2%
+Maximum : 17.6% at 2026-12-12 15:48:06
+Minimum : 3.6% at 2026-12-12 15:51:59
+[Disk]
+Average : 1.0%
+Maximum : 1.0% at 2026-12-12 15:46:02
+Minimum : 1.0% at 2026-12-12 15:46:02
+[Samples]
+Data Points: 20 samples
+Period     : 2026-12-12 15:46:02 ~ 2026-12-12 15:56:37
+
+[INFO] Log appended: /var/log/agent-app/monitor.log
