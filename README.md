@@ -88,13 +88,32 @@
 
 | 경로 | 내용 |
 |---|---|
-| `/opt/agent-src/` | 이미지에 복사된 원본(`app/`, `bin/`, `server/`) |
+| `/opt/agent-src/` | 이미지에 복사된 원본(`app/`, `bin/`, `server/`). 이유는 아래 설명 참고 |
 | `/home/agent-admin/agent-app/` | `$AGENT_HOME`. 앱 실행 파일과 아래 세 폴더 |
 | `$AGENT_HOME/bin/` | 설치된 운영 스크립트 |
 | `$AGENT_HOME/upload_files/` | 세 계정이 함께 쓰는 공유 폴더 |
 | `$AGENT_HOME/api_keys/` | 키 파일 `t_secret.key`와 이를 가리키는 링크 `secret.key` |
 | `/var/log/agent-app/` | `monitor.log`(관제 기록), `monitor_error.log`(실패 사유), `agent_app.log`(앱 자체 로그) |
 | `/var/log/monitor/agent-app/archive/` | 압축해 보관하는 오래된 로그 |
+
+#### 원본을 /opt/agent-src/에 두는 이유
+
+파일은 두 단계로 옮겨진다.
+
+```text
+[빌드할 때]  프로젝트의 app/, bin/, server/  →  /opt/agent-src/    (Dockerfile의 COPY)
+[시작할 때]  /opt/agent-src/의 app/, bin/    →  $AGENT_HOME/       (setup.sh의 install)
+```
+
+`$AGENT_HOME`에 바로 복사하지 않는 이유는 다음과 같다.
+
+1. **빌드할 때는 계정이 없다.** `monitor.sh`는 소유자가 `agent-dev`, 그룹이 `agent-core`여야 하는데, 이 계정과 그룹은 컨테이너가 시작될 때 `setup.sh`가 만든다.
+2. **설정을 한곳에 모은다.** 방화벽과 ACL은 어차피 시작할 때 설정해야 하므로, 계정과 권한도 `setup.sh`에 함께 두면 그 파일 하나만 보면 된다.
+3. **재시작하면 원래 상태로 돌아온다.** 컨테이너 안에서 스크립트를 잘못 고치거나 지워도 `docker restart agent-server`를 하면 원본에서 다시 설치된다.
+
+`server/`의 스크립트는 설치하지 않고 `/opt/agent-src/server/`에서 바로 실행한다. `/opt`는 리눅스에서 기본 패키지가 아닌, 따로 추가한 소프트웨어를 두는 곳이다. `agent-src`는 agent의 source(원본)라는 뜻으로 붙인 이름이며, 과제가 정한 경로는 아니다.
+
+**주의:** 컨테이너 안에서 고친 스크립트는 재시작하면 원본으로 덮어써진다. 프로젝트의 `bin/`에서 고치고 `docker-compose up -d --build`로 다시 빌드해야 유지된다.
 
 ### 실행 준비
 
