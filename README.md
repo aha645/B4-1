@@ -33,14 +33,13 @@
 | [Dockerfile](Dockerfile) | Ubuntu 22.04에 sshd, ufw, cron 등을 설치하고 앱과 스크립트를 복사한다. 줄마다 주석으로 설명했다 |
 | [docker-compose.yml](docker-compose.yml) | 포트, 볼륨, 권한 등 실행 설정. 항목마다 주석으로 설명했다 |
 | [.dockerignore](.dockerignore) | `docs/`처럼 이미지에 필요 없는 파일을 빌드에서 제외한다 |
-| [.gitignore](.gitignore) | 제공 앱 바이너리, 압축 파일, macOS·편집기 파일을 저장소에서 제외한다 |
+| [.gitignore](.gitignore) | 압축 파일, macOS·편집기 파일을 저장소에서 제외한다 |
 
 #### app/ – 제공 앱
 
 | 파일 | 내용 |
 |---|---|
-| `agent-app-linux-x86` | 과제에서 제공한 실행 파일. 저장소에는 없으므로 직접 넣어야 한다 |
-| `.gitkeep` | 빈 파일. Git은 빈 폴더를 저장하지 않으므로 `app/` 폴더를 남기기 위해 둔다 |
+| `agent-app-linux-x86` | 과제에서 제공한 x86-64 리눅스용 실행 파일(약 6.5MB) |
 
 #### bin/ – 운영 스크립트
 
@@ -99,10 +98,11 @@
 
 ### 실행 준비
 
-앱 바이너리는 저장소에 없다(`.gitignore`). 저장소를 새로 받았다면 빌드 전에 과제에서 제공한 `agent-app.zip`을 풀어 `app/`에 넣는다. 없으면 컨테이너가 시작 중 파일을 찾지 못해 종료된다.
+저장소를 받으면 앱 바이너리(`app/agent-app-linux-x86`)까지 들어 있어 바로 빌드할 수 있다.
 
 ```bash
-cp <압축을 푼 폴더>/agent-app-linux-x86 app/
+git clone https://github.com/aha645/B4-1.git
+cd B4-1
 ```
 
 OrbStack을 쓰는데 `docker` 명령을 찾지 못하면, 명령을 찾는 경로 목록(`PATH`) 끝에 OrbStack의 폴더를 추가한다. 현재 터미널에만 적용된다.
