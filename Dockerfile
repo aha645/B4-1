@@ -51,12 +51,29 @@ RUN apt-get update \
  && rm -f /etc/ssh/ssh_host_*
 
 # COPY: 프로젝트 폴더의 파일을 이미지 안으로 복사한다(왼쪽이 프로젝트, 오른쪽이 이미지).
-# 일단 /opt/agent-src 에 모아 두고, 시작할 때 setup.sh 가 소유자와 권한을 지정해
-# 실제 위치($AGENT_HOME)에 설치한다. 파일을 고치면 이미지를 다시 빌드해야 반영된다.
 # 복사에서 제외할 파일은 .dockerignore 에 적는다.
 #   app/     제공 앱 바이너리
 #   bin/     monitor.sh, report.sh 등 운영 스크립트
 #   server/  컨테이너 초기 설정 스크립트
+#
+# 실제 위치($AGENT_HOME)가 아니라 /opt/agent-src 에 "원본"으로 보관한다. 파일은 두 단계로 옮겨진다.
+#   [빌드할 때]  프로젝트의 app/, bin/, server/ -> /opt/agent-src/   (아래의 COPY)
+#   [시작할 때]  /opt/agent-src/ 의 app/, bin/  -> $AGENT_HOME/      (setup.sh 의 install)
+#
+# $AGENT_HOME 에 바로 복사하지 않는 이유
+#   1. 빌드할 때는 계정이 없다. monitor.sh 는 소유자 agent-dev, 그룹 agent-core 여야 하는데
+#      이 계정과 그룹은 컨테이너가 시작될 때 setup.sh 가 만든다.
+#   2. 설정을 setup.sh 한곳에 모은다. 방화벽과 ACL 은 어차피 시작할 때 설정해야 하므로
+#      계정과 권한도 함께 두면 그 파일 하나만 보면 된다.
+#   3. 재시작하면 원래 상태로 돌아온다. 컨테이너 안에서 스크립트를 잘못 고치거나 지워도
+#      docker restart 를 하면 원본에서 다시 설치된다.
+#
+# server/ 의 스크립트는 설치하지 않고 /opt/agent-src/server/ 에서 바로 실행한다.
+# /opt 는 리눅스에서 기본 패키지가 아닌, 따로 추가한 소프트웨어를 두는 곳이다.
+# agent-src 는 agent 의 source(원본)라는 뜻으로 붙인 이름이며, 과제가 정한 경로는 아니다.
+#
+# (주의) 컨테이너 안에서 고친 스크립트는 재시작하면 원본으로 덮어써진다. 프로젝트의 bin/ 에서
+#        고치고 docker-compose up -d --build 로 이미지를 다시 빌드해야 유지된다.
 COPY app/    /opt/agent-src/app/
 COPY bin/    /opt/agent-src/bin/
 COPY server/ /opt/agent-src/server/
