@@ -10,22 +10,22 @@ AGENT_LOG_DIR=/var/log/agent-app
 10 3 * * * /home/agent-admin/agent-app/bin/log_retention.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log
 
 $ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log; tail -n 3 /var/log/agent-app/monitor.log
-2026-12-12 15:52:55
-16
-[2026-12-12 15:52:39] PID:272 CPU:2.4% MEM:4.0% DISK_USED:1%
-[2026-12-12 15:52:46] PID:272 CPU:50.6% MEM:17.2% DISK_USED:1%
-[2026-12-12 15:52:54] PID:272 CPU:2.4% MEM:5.3% DISK_USED:1%
+2026-12-12 20:04:16
+276
+[2026-12-12 20:04:02] PID:271 CPU:65.0% MEM:9.8% DISK_USED:1%
+[2026-12-12 20:04:07] PID:271 CPU:50.6% MEM:17.5% DISK_USED:1%
+[2026-12-12 20:04:15] PID:271 CPU:2.6% MEM:4.8% DISK_USED:1%
 
 # 수동 실행 없이 130초 대기
 
 $ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log; tail -n 5 /var/log/agent-app/monitor.log
-2026-12-12 15:55:05
-19
-[2026-12-12 15:52:46] PID:272 CPU:50.6% MEM:17.2% DISK_USED:1%
-[2026-12-12 15:52:54] PID:272 CPU:2.4% MEM:5.3% DISK_USED:1%
-[2026-12-12 15:53:02] PID:272 CPU:2.4% MEM:5.2% DISK_USED:1%
-[2026-12-12 15:54:03] PID:272 CPU:1.0% MEM:4.1% DISK_USED:1%
-[2026-12-12 15:55:02] PID:272 CPU:2.4% MEM:5.0% DISK_USED:1%
+2026-12-12 20:06:26
+278
+[2026-12-12 20:04:02] PID:271 CPU:65.0% MEM:9.8% DISK_USED:1%
+[2026-12-12 20:04:07] PID:271 CPU:50.6% MEM:17.5% DISK_USED:1%
+[2026-12-12 20:04:15] PID:271 CPU:2.6% MEM:4.8% DISK_USED:1%
+[2026-12-12 20:05:02] PID:271 CPU:1.9% MEM:4.7% DISK_USED:1%
+[2026-12-12 20:06:02] PID:271 CPU:2.0% MEM:4.5% DISK_USED:1%
 
-[PASS] cron 으로 2줄 이상 증가 (16 -> 19)
+[PASS] cron 으로 2줄 이상 증가 (276 -> 278)
 [PASS] 형식에 맞지 않는 줄 없음

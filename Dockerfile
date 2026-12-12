@@ -26,7 +26,6 @@ ENV DEBIAN_FRONTEND=noninteractive
 #   설치하는 패키지
 #     acl              setfacl, getfacl (세밀한 권한 설정)
 #     cron             정해진 시각에 명령 자동 실행
-#     curl             HTTP 요청 도구(점검용)
 #     iproute2         ss (포트 상태 확인)
 #     iptables         ufw 가 내부에서 사용하는 방화벽 도구
 #     openssh-client   ssh, ssh-keygen (접속 시험, 키 생성)
@@ -45,7 +44,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 #                                 처음 시작될 때 setup.sh 가 ssh-keygen -A 로 만든다.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      acl cron curl iproute2 iptables openssh-client openssh-server procps psmisc sudo tzdata ufw \
+      acl cron iproute2 iptables openssh-client openssh-server procps psmisc sudo tzdata ufw \
  && rm -rf /var/lib/apt/lists/* \
  && ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime \
  && echo Asia/Seoul > /etc/timezone \

@@ -24,16 +24,16 @@ $ docker logs agent-server   (Boot Sequence)
 ------------------------------------------------------------
 All Boot Checks Passed!
 Agent READY
-2026-12-12 15:52:31,988 [INFO] [SafetyGuard] Process priority lowered (nice=10).
-2026-12-12 15:52:31,989 [INFO] Agent listening at port 15034
+2026-12-12 20:03:53,322 [INFO] [SafetyGuard] Process priority lowered (nice=10).
+2026-12-12 20:03:53,322 [INFO] Agent listening at port 15034
 
 $ ss -tlnp | grep 15034
 LISTEN 1      1            0.0.0.0:15034      0.0.0.0:*                               
 
 $ ps -o user,pid,ppid,ni,args -C agent-app-linux-x86
 USER         PID    PPID  NI COMMAND
-agent-a+     270     269   0 /home/agent-admin/agent-app/agent-app-linux-x86
-agent-a+     272     270  10 /home/agent-admin/agent-app/agent-app-linux-x86
+agent-a+     269     268   0 /home/agent-admin/agent-app/agent-app-linux-x86
+agent-a+     271     269  10 /home/agent-admin/agent-app/agent-app-linux-x86
 
 [PASS] Agent READY 출력
 [PASS] Boot 5단계 모두 [OK]

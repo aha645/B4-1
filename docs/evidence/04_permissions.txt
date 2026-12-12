@@ -1,26 +1,25 @@
 
 $ ls -ld /home/agent-admin /home/agent-admin/agent-app /home/agent-admin/agent-app/* /var/log/agent-app /var/log/monitor/agent-app/archive
-drwxr-x---+ 1 agent-admin agent-admin       92 Dec 12 15:52 /home/agent-admin
-drwxr-x---  1 agent-admin agent-common      84 Dec 12 15:52 /home/agent-admin/agent-app
--rwxr-x---  1 agent-admin agent-core   6498144 Dec 12 15:52 /home/agent-admin/agent-app/agent-app-linux-x86
-drwxrws---+ 1 agent-admin agent-core        44 Dec 12 15:52 /home/agent-admin/agent-app/api_keys
-drwxr-x---  1 agent-dev   agent-core        94 Dec 12 15:52 /home/agent-admin/agent-app/bin
-drwxrws---+ 1 agent-admin agent-common       0 Dec 12 15:52 /home/agent-admin/agent-app/upload_files
-drwxrws---+ 1 agent-admin agent-core        82 Dec 12 15:47 /var/log/agent-app
+drwxr-x---+ 1 agent-admin agent-admin       92 Dec 12 20:03 /home/agent-admin
+drwxr-x---  1 agent-admin agent-common      84 Dec 12 20:03 /home/agent-admin/agent-app
+-rwxr-x---  1 agent-admin agent-core   6498144 Dec 12 20:03 /home/agent-admin/agent-app/agent-app-linux-x86
+drwxrws---+ 1 agent-admin agent-core        44 Dec 12 20:03 /home/agent-admin/agent-app/api_keys
+drwxr-x---  1 agent-dev   agent-core        70 Dec 12 20:03 /home/agent-admin/agent-app/bin
+drwxrws---+ 1 agent-admin agent-common       0 Dec 12 20:03 /home/agent-admin/agent-app/upload_files
+drwxrws---+ 1 agent-admin agent-core        82 Dec 12 17:54 /var/log/agent-app
 drwxrws---+ 1 agent-admin agent-core         0 Dec 12 15:45 /var/log/monitor/agent-app/archive
 
 $ ls -l /home/agent-admin/agent-app/api_keys /home/agent-admin/agent-app/bin
 /home/agent-admin/agent-app/api_keys:
 total 8
-lrwxrwxrwx  1 agent-admin agent-core 12 Dec 12 15:52 secret.key -> t_secret.key
--rw-rw----+ 1 agent-admin agent-core 19 Dec 12 15:52 t_secret.key
+lrwxrwxrwx  1 agent-admin agent-core 12 Dec 12 20:03 secret.key -> t_secret.key
+-rw-rw----+ 1 agent-admin agent-core 19 Dec 12 20:03 t_secret.key
 
 /home/agent-admin/agent-app/bin:
-total 20
--rwxr-x--- 1 agent-dev agent-core 2440 Dec 12 15:52 log_retention.sh
--rwxr-x--- 1 agent-dev agent-core 4853 Dec 12 15:52 monitor.sh
--rwxr-x--- 1 agent-dev agent-core 3051 Dec 12 15:52 report.sh
--rwxr-x--- 1 agent-dev agent-core  755 Dec 12 15:52 start_app.sh
+total 24
+-rwxr-x--- 1 agent-dev agent-core  2440 Dec 12 20:03 log_retention.sh
+-rwxr-x--- 1 agent-dev agent-core 13576 Dec 12 20:03 monitor.sh
+-rwxr-x--- 1 agent-dev agent-core  3051 Dec 12 20:03 report.sh
 
 $ getfacl -p /home/agent-admin /home/agent-admin/agent-app/upload_files /home/agent-admin/agent-app/api_keys /var/log/agent-app
 # file: /home/agent-admin

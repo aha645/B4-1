@@ -3,20 +3,20 @@
 $ runuser -u agent-admin -- /home/agent-admin/agent-app/bin/report.sh
 ====== STATISTICS REPORT ======
 [CPU]
-Average : 10.7%
+Average : 3.5%
 Maximum : 67.6% at 2026-12-12 15:48:02
-Minimum : 0.2% at 2026-12-12 15:52:02
+Minimum : 0.0% at 2026-12-12 17:49:02
 [Memory]
-Average : 6.3%
+Average : 5.2%
 Maximum : 17.6% at 2026-12-12 15:48:06
-Minimum : 3.6% at 2026-12-12 15:51:59
+Minimum : 3.2% at 2026-12-12 18:05:02
 [Disk]
 Average : 1.0%
 Maximum : 1.0% at 2026-12-12 15:46:02
 Minimum : 1.0% at 2026-12-12 15:46:02
 [Samples]
-Data Points: 19 samples
-Period     : 2026-12-12 15:46:02 ~ 2026-12-12 15:55:02
+Data Points: 278 samples
+Period     : 2026-12-12 15:46:02 ~ 2026-12-12 20:06:02
 
 # (2) 손계산 가능한 예시 로그(평균 CPU 18.1, MEM 6.0)
 

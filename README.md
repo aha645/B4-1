@@ -21,11 +21,10 @@
 ├── app/                  제공 앱을 두는 곳
 ├── bin/                  서버에서 운영에 쓰는 스크립트
 ├── server/               컨테이너 시작과 초기 설정 스크립트
-├── tests/                검증 스크립트
 └── docs/                 증거 자료, 예상 질문과 답변
 ```
 
-이 중 `app/`, `bin/`, `server/`만 이미지에 복사되어 컨테이너 안에서 쓰인다. `tests/`와 `docs/`는 호스트에서만 쓴다.
+이 중 `app/`, `bin/`, `server/`만 이미지에 복사되어 컨테이너 안에서 쓰인다. `docs/`는 호스트에서만 쓴다.
 
 #### 최상위 파일
 
@@ -33,7 +32,7 @@
 |---|---|
 | [Dockerfile](Dockerfile) | Ubuntu 22.04에 sshd, ufw, cron 등을 설치하고 앱과 스크립트를 복사한다. 줄마다 주석으로 설명했다 |
 | [docker-compose.yml](docker-compose.yml) | 포트, 볼륨, 권한 등 실행 설정. 항목마다 주석으로 설명했다 |
-| [.dockerignore](.dockerignore) | `docs/`, `tests/`처럼 이미지에 필요 없는 파일을 빌드에서 제외한다 |
+| [.dockerignore](.dockerignore) | `docs/`처럼 이미지에 필요 없는 파일을 빌드에서 제외한다 |
 | [.gitignore](.gitignore) | 제공 앱 바이너리, 압축 파일, macOS·편집기 파일을 저장소에서 제외한다 |
 
 #### app/ – 제공 앱
@@ -52,7 +51,6 @@
 | [monitor.sh](bin/monitor.sh) | **제출 스크립트.** 프로세스·포트·방화벽을 점검하고 CPU·메모리·디스크 사용률을 기록한다. 로그 회전도 담당한다. 코드에 상세한 주석이 있다 | cron이 매분 |
 | [report.sh](bin/report.sh) | 보너스 1. `monitor.log`의 평균·최대·최소와 샘플 수를 출력한다 | 수동, `monitor.sh` 끝부분 |
 | [log_retention.sh](bin/log_retention.sh) | 보너스 2. 오래된 로그를 압축해 보관하고 기한이 지나면 삭제한다 | cron이 매일 03:10 |
-| [start_app.sh](bin/start_app.sh) | root 실행을 막고 키 경로를 맞춘 뒤 앱을 실행한다 | 컨테이너 시작 시 |
 
 #### server/ – 컨테이너 시작과 초기 설정
 
@@ -63,19 +61,12 @@
 | [entrypoint.sh](server/entrypoint.sh) | 컨테이너가 시작될 때 처음 실행된다. `setup.sh` → cron → 앱 → sshd 순서로 실행한다 |
 | [setup.sh](server/setup.sh) | SSH, 계정·그룹, 디렉토리 권한(ACL), 키 파일, 환경 변수, sudo, 방화벽, cron을 설정한다. 과제의 서버 설정이 모두 여기에 있다 |
 
-#### tests/ – 검증
-
-| 파일 | 내용 |
-|---|---|
-| [verify.sh](tests/verify.sh) | 호스트에서 실행한다. 아래 `checks.sh`를 항목별로 실행하고 결과를 `docs/evidence/`에 저장한다 |
-| [checks.sh](tests/checks.sh) | 컨테이너 안에서 실행되는 실제 검증 항목. 직접 실행하지 않고 `verify.sh`가 호출한다 |
-
 #### docs/ – 문서와 증거
 
 | 파일 | 내용 |
 |---|---|
 | [예상질문_답변.md](docs/예상질문_답변.md) | 과제 목표 6개의 예상 질문과 답변, 시연용 명령 |
-| [evidence/](docs/evidence/) | `verify.sh`가 저장한 실제 실행 출력 12개. 명령과 결과가 함께 들어 있다 |
+| [evidence/](docs/evidence/) | 실제 실행 출력 12개. 명령과 결과가 함께 들어 있다 |
 
 | 증거 파일 | 확인한 내용 |
 |---|---|
@@ -196,19 +187,36 @@ docker exec -it agent-server su - agent-admin
 
 ### 검증
 
+별도 스크립트 없이 명령어로 확인한다. 호스트에서 컨테이너에 root로 들어간 뒤 실행한다.
+
 ```bash
-tests/verify.sh    # 약 5분
+docker exec -it agent-server bash
 ```
 
-호스트에서 실행한다. `tests/checks.sh`를 컨테이너로 복사해 항목별로 실행하고, 기대한 결과와 비교해 `[PASS]`나 `[FAIL]`을 출력한다. 하나라도 실패하면 종료 코드가 1이다. cron이 실제로 동작하는지 기다려서 확인하므로 약 5분이 걸린다.
+| 항목 | 명령 | 정상 결과 |
+|---|---|---|
+| SSH | `sshd -T \| grep -E '^(port\|permitrootlogin) '` | `port 20022`, `permitrootlogin no` |
+| 열린 포트 | `ss -tlnp` | `0.0.0.0:20022`, `0.0.0.0:15034` |
+| 방화벽 | `ufw status verbose` | `active`, 20022·15034/tcp만 허용 |
+| 계정 | `id agent-admin; id agent-dev; id agent-test` | `agent-test`에만 `agent-core`가 없음 |
+| 권한 | `getfacl /var/log/agent-app` | `group:agent-core:rwx`, `other::---` |
+| 접근 차단 | `su - agent-test -c 'ls /var/log/agent-app'` | `Permission denied` |
+| 환경 변수 | `su - agent-admin -c 'env \| grep ^AGENT_'` | 5개 출력 |
+| 관제 | `su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo $?'` | 점검 결과, 마지막 줄 `0` |
+| 임계값 경고 | `su - agent-admin -c 'CPU_LIMIT=0 $AGENT_HOME/bin/monitor.sh' \| grep WARNING` | `[WARNING] CPU threshold exceeded` |
+| 포트 이상 | `su - agent-admin -c 'AGENT_PORT=15999 $AGENT_HOME/bin/monitor.sh; echo $?'` | `[FAIL]`, 마지막 줄 `1` |
+| cron | `tail -f /var/log/agent-app/monitor.log` | 매분 한 줄씩 증가(Ctrl+C로 종료) |
+| 앱 종료 | `pkill -INT -n -x agent-app-linux` 후 위의 관제 명령 | `[FAIL]`, 마지막 줄 `1` |
 
-2026-12-12 실행에서 45개 항목이 모두 통과했다. 실행 중 방화벽과 앱이 잠시 중지되고 마지막에 컨테이너가 재시작되며, `docs/evidence/`는 새 결과로 덮어써진다.
+앱 종료를 시험했다면 호스트에서 `docker restart agent-server`로 복구한다. 앱의 Boot Sequence는 호스트에서 `docker logs agent-server`로 확인한다.
+
+[docs/evidence/](docs/evidence/)의 증거는 2026-12-12에 이 항목들과 부하, 방화벽 차단, 로그 회전, 보존 정책 시험을 실행해 얻은 출력이다. 당시에는 자동화한 검증 스크립트로 45개 항목을 확인했고 모두 통과했다. 그래서 일부 파일에는 `[PASS]`로 표시된 판정 줄이 있다. 스크립트는 이후 정리했다.
 
 ## 2. 과제 문서와 제공 앱의 차이
 
 | 항목 | 과제 문서 | 실제 바이너리 | 처리 |
 |---|---|---|---|
-| `AGENT_KEY_PATH` | `$AGENT_HOME/api_keys/t_secret.key` (파일) | `$AGENT_HOME/api_keys` (디렉토리) | 시스템 환경 변수는 문서대로 두고, `start_app.sh`가 앱 프로세스에만 디렉토리 값을 전달 |
+| `AGENT_KEY_PATH` | `$AGENT_HOME/api_keys/t_secret.key` (파일) | `$AGENT_HOME/api_keys` (디렉토리) | 시스템 환경 변수는 문서대로 두고, `entrypoint.sh`가 앱을 실행할 때 앱 프로세스에만 디렉토리 값을 전달 |
 | 키 파일명 | `t_secret.key` | `secret.key` | 문서대로 `t_secret.key`를 만들고 `secret.key`를 심볼릭 링크로 연결 |
 | 프로세스명 | `agent_app.py` | `agent-app-linux-x86` | "또는 제공 앱 파일명" 조항에 따라 실제 파일명을 점검 |
 
@@ -415,16 +423,23 @@ AGENT_LOG_DIR=/var/log/agent-app
 앱은 컨테이너가 시작될 때 다음 명령으로 실행된다.
 
 ```bash
-runuser -l agent-admin -c '$AGENT_HOME/bin/start_app.sh' &
+runuser -l agent-admin -c '
+    cd "$AGENT_HOME" &&
+    exec env --default-signal=INT,QUIT AGENT_KEY_PATH="$AGENT_HOME/api_keys" "$AGENT_HOME/agent-app-linux-x86"
+' &
 ```
 
 | 부분 | 뜻 |
 |---|---|
 | `runuser -l agent-admin` | root가 비밀번호 없이 `agent-admin`으로 바꿔 실행한다. `-l`은 로그인 셸로 실행해 위 환경 변수를 적용한다 |
 | `-c '...'` | 실행할 명령. 작은따옴표로 감싸 `$AGENT_HOME`이 root가 아닌 `agent-admin`의 셸에서 해석되게 한다 |
+| `cd ... &&` | 앱 폴더로 이동하고, 성공했을 때만 다음을 실행한다 |
+| `exec` | 셸을 앱 프로세스로 바꾼다. 셸이 중간에 남지 않아 종료 신호가 앱에 바로 전달된다 |
+| `env --default-signal=INT,QUIT` | 종료 신호(SIGINT, SIGQUIT) 처리를 기본값으로 되돌린다(6절 참고) |
+| `AGENT_KEY_PATH=...` | 이 앱 프로세스에만 키 디렉토리 경로를 넘긴다(2절 참고) |
 | `&` | 백그라운드로 실행해 다음 단계(sshd 시작)로 넘어간다 |
 
-`start_app.sh`는 root 실행을 막고 키 경로를 맞춘 뒤, `exec`로 자신을 앱 프로세스로 바꾼다. 셸이 중간에 남지 않아 종료 신호가 앱에 바로 전달된다.
+앱을 root로 실행하면 앱 자체가 거부하므로, 일반 계정으로 바꾸는 `runuser`가 꼭 필요하다.
 
 ```text
 >>> Starting Agent Boot Sequence...
@@ -478,13 +493,13 @@ CPU를 두 번 읽는 이유는 `/proc/stat`이 부팅 이후의 누적값이기
 ====== SYSTEM MONITOR RESULT ======
 
 [HEALTH CHECK]
-Checking process 'agent-app-linux-x86'... [OK] (PID: 272)
+Checking process 'agent-app-linux-x86'... [OK] (PID: 271)
 Checking port 15034... [OK]
 Checking firewall... [OK] (active)
 
 [RESOURCE MONITORING]
-CPU Usage : 2.4%
-MEM Usage : 4.0%
+CPU Usage : 2.6%
+MEM Usage : 4.4%
 DISK Used : 1%
 ```
 
@@ -492,14 +507,14 @@ DISK Used : 1%
 
 ```text
 [WARNING] CPU threshold exceeded (50.6% > 20%)
-[WARNING] MEM threshold exceeded (17.2% > 10%)
+[WARNING] MEM threshold exceeded (17.5% > 10%)
 ```
 
 앱을 SIGINT(Ctrl+C와 같은 신호)로 종료한 상태:
 
 ```text
 Checking process 'agent-app-linux-x86'... [FAIL]
-[2026-12-12 15:55:29] [ERROR] process 'agent-app-linux-x86' is not running
+[2026-12-12 20:06:50] [ERROR] process 'agent-app-linux-x86' is not running
 exit=1
 ```
 
@@ -510,7 +525,7 @@ exit=1
 ### 4.6 로그 기록과 회전
 
 ```text
-[2026-12-12 15:55:02] PID:272 CPU:2.4% MEM:5.0% DISK_USED:1%
+[2026-12-12 20:06:02] PID:271 CPU:2.0% MEM:4.5% DISK_USED:1%
 ```
 
 기록 시각, 앱의 프로세스 번호, CPU·메모리·루트 디스크 사용률 순서다. `>>`로 파일 끝에 덧붙이며, `>`를 쓰면 이전 기록이 지워진다.
@@ -537,18 +552,18 @@ exit=1
 
 cron은 로그인 셸이 아니어서 `/etc/profile.d/`를 읽지 않으므로, crontab 위쪽에 `AGENT_HOME` 등을 따로 적었다. 등록 내용은 `crontab -l -u agent-admin`으로 본다. `-l`은 목록 출력, `-u`는 대상 계정 지정(root만 가능)이다. 직접 고칠 때는 `crontab -e`를 쓰지만, 컨테이너를 다시 시작하면 `setup.sh`의 내용으로 덮어써지므로 `server/setup.sh`를 고쳐야 한다.
 
-수동 실행 없이 130초를 기다린 결과 16줄에서 19줄로 늘었다.
+수동 실행 없이 130초를 기다린 결과 276줄에서 278줄로 늘었다. 아래에서 20:05와 20:06이 cron이 기록한 줄이다.
 
 ```text
-[2026-12-12 15:53:02] PID:272 CPU:2.4% MEM:5.2% DISK_USED:1%
-[2026-12-12 15:54:03] PID:272 CPU:1.0% MEM:4.1% DISK_USED:1%
-[2026-12-12 15:55:02] PID:272 CPU:2.4% MEM:5.0% DISK_USED:1%
+[2026-12-12 20:04:15] PID:271 CPU:2.6% MEM:4.8% DISK_USED:1%
+[2026-12-12 20:05:02] PID:271 CPU:1.9% MEM:4.7% DISK_USED:1%
+[2026-12-12 20:06:02] PID:271 CPU:2.0% MEM:4.5% DISK_USED:1%
 ```
 
 앱이 죽어 있으면 지표 대신 `monitor_error.log`에 사유가 남는다.
 
 ```text
-[2026-12-12 15:56:01] [ERROR] process 'agent-app-linux-x86' is not running
+[2026-12-12 20:07:01] [ERROR] process 'agent-app-linux-x86' is not running
 ```
 
 ## 5. 보너스

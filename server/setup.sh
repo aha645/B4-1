@@ -56,7 +56,7 @@ ln -sfn t_secret.key "$AGENT_HOME/api_keys/secret.key"
 chown -h agent-admin:agent-core "$AGENT_HOME/api_keys/secret.key"
 
 install -o agent-admin -g agent-core -m 750 "$SRC/app/agent-app-linux-x86" "$AGENT_HOME/agent-app-linux-x86"
-for s in monitor.sh report.sh log_retention.sh start_app.sh; do
+for s in monitor.sh report.sh log_retention.sh; do
     install -o agent-dev -g agent-core -m 750 "$SRC/bin/$s" "$AGENT_HOME/bin/$s"
 done
 
