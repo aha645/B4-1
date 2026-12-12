@@ -1,19 +1,75 @@
-# 제공 앱(agent-app-linux-x86)이 x86-64 ELF 이므로 플랫폼을 고정한다.
+# Dockerfile - 서버 이미지를 만드는 설명서
+#
+# 이미지는 컨테이너의 "틀"이다. docker-compose up --build 를 실행하면 아래 명령이 위에서부터
+# 차례로 실행되어 이미지가 만들어지고, 그 이미지로 컨테이너를 시작한다.
+#
+# 여기서는 프로그램 설치와 파일 복사만 한다. 계정, 권한(ACL), 방화벽, cron 설정은
+# 컨테이너가 시작될 때 server/setup.sh 가 한다. 방화벽 규칙은 실행 중인 컨테이너에만
+# 존재하고, ACL 은 이미지에 보존된다는 보장이 없기 때문이다.
+
+# FROM: 바탕이 되는 이미지. 과제 개발 환경인 Ubuntu 22.04 를 쓴다.
+# --platform: 제공 앱(agent-app-linux-x86)이 x86-64 용이므로 CPU 종류를 고정한다.
 FROM --platform=linux/amd64 ubuntu:22.04
 
+# ENV: 환경 변수 설정. 패키지를 설치할 때 질문 화면이 떠서 빌드가 멈추는 것을 막는다.
 ENV DEBIAN_FRONTEND=noninteractive
+
+# RUN: 빌드 중에 실행할 명령. && 는 앞 명령이 성공해야 다음을 실행하고,
+# 줄 끝의 \ 는 명령이 다음 줄로 이어진다는 뜻이다. RUN 하나가 이미지 층(레이어) 하나가
+# 되므로, 설치와 정리를 한 RUN 에 묶어야 지운 파일만큼 이미지가 작아진다.
+#
+#   apt-get update     설치할 수 있는 패키지 목록을 받는다
+#   apt-get install    패키지를 설치한다
+#     -y                       설치 확인 질문에 자동으로 yes
+#     --no-install-recommends  꼭 필요하지 않은 추천 패키지는 제외
+#
+#   설치하는 패키지
+#     acl              setfacl, getfacl (세밀한 권한 설정)
+#     cron             정해진 시각에 명령 자동 실행
+#     curl             HTTP 요청 도구(점검용)
+#     iproute2         ss (포트 상태 확인)
+#     iptables         ufw 가 내부에서 사용하는 방화벽 도구
+#     openssh-client   ssh, ssh-keygen (접속 시험, 키 생성)
+#     openssh-server   sshd (SSH 서버)
+#     procps           ps, pgrep, pkill (프로세스 확인)
+#     psmisc           fuser (파일을 열고 있는 프로세스 확인)
+#     sudo             일반 계정에 특정 명령만 root 권한으로 허용
+#     tzdata           시간대 정보
+#     ufw              방화벽
+#
+#   rm -rf /var/lib/apt/lists/*   설치가 끝나 필요 없는 패키지 목록을 지워 용량을 줄인다
+#   ln -sf ... /etc/localtime     서버 시간대를 한국 시간으로 맞춘다(로그와 cron 의 기준 시각)
+#   echo ... > /etc/timezone      시간대 이름을 기록한다
+#   rm -f /etc/ssh/ssh_host_*     설치 중 만들어진 SSH 서버 키를 지운다. 남겨 두면 같은 이미지로
+#                                 만든 모든 서버가 같은 비밀 키를 쓰게 된다. 새 키는 컨테이너가
+#                                 처음 시작될 때 setup.sh 가 ssh-keygen -A 로 만든다.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       acl cron curl iproute2 iptables openssh-client openssh-server procps psmisc sudo tzdata ufw \
  && rm -rf /var/lib/apt/lists/* \
  && ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime \
  && echo Asia/Seoul > /etc/timezone \
- && rm -f /etc/ssh/ssh_host_*          # 호스트 키는 이미지에 굽지 않고 컨테이너마다 생성
+ && rm -f /etc/ssh/ssh_host_*
 
+# COPY: 프로젝트 폴더의 파일을 이미지 안으로 복사한다(왼쪽이 프로젝트, 오른쪽이 이미지).
+# 일단 /opt/agent-src 에 모아 두고, 시작할 때 setup.sh 가 소유자와 권한을 지정해
+# 실제 위치($AGENT_HOME)에 설치한다. 파일을 고치면 이미지를 다시 빌드해야 반영된다.
+# 복사에서 제외할 파일은 .dockerignore 에 적는다.
+#   app/     제공 앱 바이너리
+#   bin/     monitor.sh, report.sh 등 운영 스크립트
+#   server/  컨테이너 초기 설정 스크립트
 COPY app/    /opt/agent-src/app/
 COPY bin/    /opt/agent-src/bin/
 COPY server/ /opt/agent-src/server/
+
+# 초기 설정 스크립트에 실행 권한을 준다(755: 소유자는 모두 가능, 나머지는 읽기와 실행).
 RUN chmod 755 /opt/agent-src/server/*.sh
 
+# EXPOSE: 이 이미지가 쓰는 포트를 알리는 표시다(20022 SSH, 15034 앱).
+# 이 줄만으로 포트가 열리지는 않으며, 실제 공개는 docker-compose.yml 의 ports 가 한다.
 EXPOSE 20022 15034
+
+# ENTRYPOINT: 컨테이너가 시작될 때 실행할 명령.
+# entrypoint.sh 가 초기 설정 -> cron -> 앱 -> sshd 순서로 실행한다.
+# 대괄호로 적으면 셸을 거치지 않고 바로 실행되어 종료 신호가 그대로 전달된다.
 ENTRYPOINT ["/opt/agent-src/server/entrypoint.sh"]

@@ -1,22 +1,57 @@
+# docker-compose.yml - 컨테이너를 어떤 설정으로 실행할지 적은 파일
+#
+# Dockerfile 이 이미지를 "만드는" 방법이라면, 이 파일은 그 이미지를 "실행하는" 방법이다.
+# 포트, 볼륨, 권한처럼 docker run 에 길게 붙여야 할 옵션을 모아 두어 명령이 짧아진다.
+#
+#   docker-compose up -d --build   빌드하고 백그라운드로 실행
+#   docker-compose ps              상태 확인
+#   docker-compose down            컨테이너 삭제(볼륨의 로그는 유지)
+#
+# YAML 은 들여쓰기로 포함 관계를 나타내므로 공백의 개수가 중요하다.
+
+# 프로젝트 이름. 네트워크와 볼륨 이름 앞에 붙는다(예: b4-1_agent-log).
 name: b4-1
+
+# 실행할 컨테이너 목록. 이 프로젝트는 하나만 쓴다.
 services:
-  agent-server:
-    build: .
-    image: agent-server:b4-1
-    platform: linux/amd64
-    container_name: agent-server
-    hostname: agent-server
-    init: true                 # 고아/좀비 프로세스 회수
-    cap_add: [NET_ADMIN]       # 컨테이너 내부 UFW(iptables) 설정에 필요
-    ports:                     # 호스트의 루프백에만 공개
-      - "127.0.0.1:20022:20022"
-      - "127.0.0.1:15034:15034"
+  agent-server:                          # 서비스 이름
+    build: .                             # 현재 폴더(.)의 Dockerfile 로 이미지를 빌드한다
+    image: agent-server:b4-1             # 빌드한 이미지에 붙일 이름:태그
+    platform: linux/amd64                # 제공 앱이 x86-64 용이므로 CPU 종류를 고정한다
+    container_name: agent-server         # docker exec, docker logs 에서 쓸 컨테이너 이름
+    hostname: agent-server               # 컨테이너 안에서 보이는 서버 이름
+
+    # 작은 init 프로그램을 1번 프로세스로 실행한다. 부모가 먼저 끝난 프로세스를 정리해
+    # 좀비 프로세스가 쌓이지 않게 하고, 종료 신호를 전달한다.
+    init: true
+
+    # 컨테이너에 추가로 줄 리눅스 권한. NET_ADMIN 은 네트워크 설정을 바꾸는 권한으로,
+    # 컨테이너 안에서 UFW(iptables) 규칙을 적용하는 데 필요하다.
+    # 모든 권한을 주는 privileged: true 대신 필요한 것만 준다(최소 권한).
+    cap_add: [NET_ADMIN]
+
+    # 포트 연결. "호스트 주소:호스트 포트:컨테이너 포트"
+    # 127.0.0.1 을 붙여 이 컴퓨터에서만 접속할 수 있다. 주소를 빼면 같은 네트워크의
+    # 다른 컴퓨터에서도 접속할 수 있게 된다.
+    ports:
+      - "127.0.0.1:20022:20022"          # SSH
+      - "127.0.0.1:15034:15034"          # 앱
+
+    # 볼륨 연결. "볼륨 이름:컨테이너 안의 경로"
+    # 컨테이너 안의 파일은 컨테이너를 지우면 사라지지만, 볼륨은 따로 저장되어 남는다.
     volumes:
-      - agent-log:/var/log/agent-app
-      - agent-archive:/var/log/monitor
+      - agent-log:/var/log/agent-app     # 앱 로그, monitor.log
+      - agent-archive:/var/log/monitor   # 압축해 보관하는 오래된 로그(보너스 2)
+
+    # docker logs 로 보는 출력의 저장 방식. 제한이 없으면 계속 커지므로
+    # 파일 하나를 10MB 까지, 최대 3개만 유지한다.
     logging:
-      driver: json-file
+      driver: json-file                  # JSON 파일로 저장(Docker 기본 방식)
       options: { max-size: "10m", max-file: "3" }
+
+# 위에서 사용한 볼륨을 선언한다. 처음 실행할 때 Docker 가 만든다.
+# 값이 비어 있으면 기본 설정을 쓴다는 뜻이다.
+# docker-compose down -v 를 실행하면 이 볼륨과 안의 로그가 함께 삭제된다.
 volumes:
   agent-log:
   agent-archive:

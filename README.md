@@ -9,21 +9,102 @@
 
 ## 1. 구성과 실행 방법
 
+### 폴더 구조
+
 ```text
 .
-├── Dockerfile, docker-compose.yml
-├── app/                  제공 앱(저장소에는 포함하지 않음)
-├── bin/                  컨테이너의 $AGENT_HOME/bin에 설치되는 스크립트
-│   ├── monitor.sh        상태 점검, 자원 수집, 로그 기록·회전
-│   ├── report.sh         보너스 1: 통계 리포트
-│   ├── log_retention.sh  보너스 2: 압축, 아카이브, 삭제
-│   └── start_app.sh      앱 실행(일반 계정 전용)
-├── server/
-│   ├── entrypoint.sh     컨테이너 시작점: 설정 → cron → 앱 → sshd
-│   └── setup.sh          SSH, 계정, ACL, 환경 변수, UFW, cron 설정
-├── tests/verify.sh       전 항목 검증 및 증거 수집
+├── README.md             이 문서(요구사항 수행 내역서)
+├── Dockerfile            이미지를 만드는 방법
+├── docker-compose.yml    컨테이너를 실행하는 설정
+├── .dockerignore         이미지에 넣지 않을 파일 목록
+├── .gitignore            저장소에 올리지 않을 파일 목록
+├── app/                  제공 앱을 두는 곳
+├── bin/                  서버에서 운영에 쓰는 스크립트
+├── server/               컨테이너 시작과 초기 설정 스크립트
+├── tests/                검증 스크립트
 └── docs/                 증거 자료, 예상 질문과 답변
 ```
+
+이 중 `app/`, `bin/`, `server/`만 이미지에 복사되어 컨테이너 안에서 쓰인다. `tests/`와 `docs/`는 호스트에서만 쓴다.
+
+#### 최상위 파일
+
+| 파일 | 내용 |
+|---|---|
+| [Dockerfile](Dockerfile) | Ubuntu 22.04에 sshd, ufw, cron 등을 설치하고 앱과 스크립트를 복사한다. 줄마다 주석으로 설명했다 |
+| [docker-compose.yml](docker-compose.yml) | 포트, 볼륨, 권한 등 실행 설정. 항목마다 주석으로 설명했다 |
+| [.dockerignore](.dockerignore) | `docs/`, `tests/`처럼 이미지에 필요 없는 파일을 빌드에서 제외한다 |
+| [.gitignore](.gitignore) | 제공 앱 바이너리, 압축 파일, macOS·편집기 파일을 저장소에서 제외한다 |
+
+#### app/ – 제공 앱
+
+| 파일 | 내용 |
+|---|---|
+| `agent-app-linux-x86` | 과제에서 제공한 실행 파일. 저장소에는 없으므로 직접 넣어야 한다 |
+| `.gitkeep` | 빈 파일. Git은 빈 폴더를 저장하지 않으므로 `app/` 폴더를 남기기 위해 둔다 |
+
+#### bin/ – 운영 스크립트
+
+컨테이너의 `$AGENT_HOME/bin/`에 소유자 `agent-dev`, 그룹 `agent-core`, 권한 750으로 설치된다.
+
+| 파일 | 내용 | 실행 시점 |
+|---|---|---|
+| [monitor.sh](bin/monitor.sh) | **제출 스크립트.** 프로세스·포트·방화벽을 점검하고 CPU·메모리·디스크 사용률을 기록한다. 로그 회전도 담당한다. 코드에 상세한 주석이 있다 | cron이 매분 |
+| [report.sh](bin/report.sh) | 보너스 1. `monitor.log`의 평균·최대·최소와 샘플 수를 출력한다 | 수동, `monitor.sh` 끝부분 |
+| [log_retention.sh](bin/log_retention.sh) | 보너스 2. 오래된 로그를 압축해 보관하고 기한이 지나면 삭제한다 | cron이 매일 03:10 |
+| [start_app.sh](bin/start_app.sh) | root 실행을 막고 키 경로를 맞춘 뒤 앱을 실행한다 | 컨테이너 시작 시 |
+
+#### server/ – 컨테이너 시작과 초기 설정
+
+컨테이너 안에서 root로 실행된다.
+
+| 파일 | 내용 |
+|---|---|
+| [entrypoint.sh](server/entrypoint.sh) | 컨테이너가 시작될 때 처음 실행된다. `setup.sh` → cron → 앱 → sshd 순서로 실행한다 |
+| [setup.sh](server/setup.sh) | SSH, 계정·그룹, 디렉토리 권한(ACL), 키 파일, 환경 변수, sudo, 방화벽, cron을 설정한다. 과제의 서버 설정이 모두 여기에 있다 |
+
+#### tests/ – 검증
+
+| 파일 | 내용 |
+|---|---|
+| [verify.sh](tests/verify.sh) | 호스트에서 실행한다. 아래 `checks.sh`를 항목별로 실행하고 결과를 `docs/evidence/`에 저장한다 |
+| [checks.sh](tests/checks.sh) | 컨테이너 안에서 실행되는 실제 검증 항목. 직접 실행하지 않고 `verify.sh`가 호출한다 |
+
+#### docs/ – 문서와 증거
+
+| 파일 | 내용 |
+|---|---|
+| [예상질문_답변.md](docs/예상질문_답변.md) | 과제 목표 6개의 예상 질문과 답변, 시연용 명령 |
+| [evidence/](docs/evidence/) | `verify.sh`가 저장한 실제 실행 출력 12개. 명령과 결과가 함께 들어 있다 |
+
+| 증거 파일 | 확인한 내용 |
+|---|---|
+| [01_ssh.txt](docs/evidence/01_ssh.txt) | 20022 포트, 일반 계정 접속 허용, root 접속 차단 |
+| [02_firewall.txt](docs/evidence/02_firewall.txt) | UFW 규칙, 다른 컨테이너에서의 포트별 접속 결과 |
+| [03_accounts.txt](docs/evidence/03_accounts.txt) | 계정과 소속 그룹 |
+| [04_permissions.txt](docs/evidence/04_permissions.txt) | 권한과 ACL, 계정별 접근 시험 |
+| [05_app.txt](docs/evidence/05_app.txt) | 환경 변수, 키 파일, Boot 5단계, 15034 LISTEN |
+| [06_monitor.txt](docs/evidence/06_monitor.txt) | 정상 실행, 자원 경고, 방화벽 경고, 포트 이상 |
+| [07_cron.txt](docs/evidence/07_cron.txt) | crontab 등록 내용, 로그 자동 증가 |
+| [08_rotation.txt](docs/evidence/08_rotation.txt) | 10MB 회전, 10개 유지 |
+| [09_report.txt](docs/evidence/09_report.txt) | 통계 계산, 구간 지정 |
+| [10_retention.txt](docs/evidence/10_retention.txt) | 7일 압축, 30일 삭제, 예외 처리 |
+| [11_app_down.txt](docs/evidence/11_app_down.txt) | 앱 종료 시 `exit 1`과 실패 기록 |
+| [12_restart.txt](docs/evidence/12_restart.txt) | 컨테이너 재시작 후 자동 기동 |
+
+#### 컨테이너 안의 주요 경로
+
+프로젝트 폴더와 별개로, 컨테이너가 시작되면 다음 경로가 만들어진다.
+
+| 경로 | 내용 |
+|---|---|
+| `/opt/agent-src/` | 이미지에 복사된 원본(`app/`, `bin/`, `server/`) |
+| `/home/agent-admin/agent-app/` | `$AGENT_HOME`. 앱 실행 파일과 아래 세 폴더 |
+| `$AGENT_HOME/bin/` | 설치된 운영 스크립트 |
+| `$AGENT_HOME/upload_files/` | 세 계정이 함께 쓰는 공유 폴더 |
+| `$AGENT_HOME/api_keys/` | 키 파일 `t_secret.key`와 이를 가리키는 링크 `secret.key` |
+| `/var/log/agent-app/` | `monitor.log`(관제 기록), `monitor_error.log`(실패 사유), `agent_app.log`(앱 자체 로그) |
+| `/var/log/monitor/agent-app/archive/` | 압축해 보관하는 오래된 로그 |
 
 ### 실행 준비
 
