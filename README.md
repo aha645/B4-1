@@ -19,7 +19,7 @@
 | 구분 | 내용 |
 |---|---|
 | **요구사항** | 과제가 요구한 내용 |
-| **설정 명령** | 실제로 입력하는 명령. 명령별 이유는 아래의 **▶ 명령어 상세 설명**을 누르면 펼쳐진다 |
+| **설정 명령** | 실제로 입력하는 명령. 명령의 뜻과 동작은 아래의 **▶ 명령어 상세 설명**을 누르면 펼쳐진다 |
 | **확인 명령** | 설정이 적용됐는지 확인하는 명령 |
 | **결과** | 실제로 나온 출력 |
 | **판정** | 출력의 어느 부분이 요구사항을 만족하는지 |
@@ -39,6 +39,49 @@ docker-compose up -d --build
 docker exec -it agent-server bash
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`git clone https://github.com/aha645/B4-1.git`**
+
+1. 구성 요소별 상세 분석
+   - `git`: 파일의 변경 이력을 관리하는 도구다
+   - `clone` (복제): 원격 저장소를 이력까지 통째로 내려받는다
+   - `https://...`: 내려받을 저장소의 주소다
+2. 전체 동작
+   - GitHub에 접속해 저장소를 내려받고, 현재 폴더 아래에 B4-1 폴더를 만든다.
+
+**`cd B4-1`**
+
+1. 구성 요소별 상세 분석
+   - `cd` (Change Directory): 작업할 폴더를 바꾼다
+   - `B4-1`: 이동할 폴더다
+2. 전체 동작
+   - 셸의 현재 위치를 B4-1로 옮긴다. 다음 명령이 이 폴더의 `docker-compose.yml`을 읽으므로 먼저 이동한다.
+
+**`docker-compose up -d --build`**
+
+1. 구성 요소별 상세 분석
+   - `docker-compose`: `docker-compose.yml`에 적은 대로 컨테이너를 관리한다
+   - `up`: 네트워크, 볼륨, 컨테이너를 만들고 시작한다
+   - `-d` (--detach): 백그라운드로 실행하고 터미널을 돌려준다
+   - `--build`: 시작하기 전에 이미지를 다시 만든다
+2. 전체 동작
+   - `Dockerfile`로 이미지를 만든 뒤 그 이미지로 `agent-server` 컨테이너를 시작한다. 컨테이너는 설정 전 상태로 대기한다.
+
+**`docker exec -it agent-server bash`**
+
+1. 구성 요소별 상세 분석
+   - `docker exec` (Execute): 이미 실행 중인 컨테이너 안에서 명령을 실행한다
+   - `-i` (--interactive): 키보드 입력을 컨테이너로 전달한다
+   - `-t` (--tty): 터미널 화면을 연결한다
+   - `agent-server`: 대상 컨테이너의 이름이다
+   - `bash` (Bourne Again Shell): 실행할 프로그램, 즉 명령을 입력받는 셸이다
+2. 전체 동작
+   - 컨테이너 안에 bash를 하나 띄우고 내 터미널과 연결한다. 사용자를 지정하지 않았으므로 root로 들어간다.
+
+</details>
+
 `docker` 명령을 찾지 못하면 OrbStack에서는 `export PATH=$PATH:/Applications/OrbStack.app/Contents/MacOS/xbin`을 먼저 실행한다.
 
 컨테이너는 **설정 전 상태**로 시작한다. 이미지에는 필요한 프로그램과 원본 파일(`/opt/agent-src/`)만 들어 있고, 시작할 때 `sleep infinity`로 대기만 한다. 다음 명령으로 확인한다.
@@ -49,6 +92,48 @@ ufw status
 ls /etc/ssh/sshd_config.d/ /home
 ps -eo user,pid,args
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`id agent-admin`**
+
+1. 구성 요소별 상세 분석
+   - `id` (Identity): 계정의 번호와 소속 그룹을 보여 준다
+   - `agent-admin`: 확인할 계정이다. 생략하면 현재 계정을 보여 준다
+2. 전체 동작
+   - 계정 목록에서 `agent-admin`을 찾아 출력한다. 없으면 `no such user`가 나온다.
+
+**`ufw status`**
+
+1. 구성 요소별 상세 분석
+   - `ufw` (Uncomplicated Firewall): "복잡하지 않은 방화벽"이라는 뜻의 방화벽 설정 도구다
+   - `status`: 현재 상태와 규칙을 보여 준다
+2. 전체 동작
+   - 방화벽이 켜져 있는지 확인한다. 설정은 바꾸지 않는다.
+
+**`ls /etc/ssh/sshd_config.d/ /home`**
+
+1. 구성 요소별 상세 분석
+   - `ls` (List): 파일 목록을 보여 준다
+   - `/etc/ssh/sshd_config.d/`: SSH 서버의 추가 설정을 모아 두는 폴더다
+   - `/home`: 계정마다 홈 폴더가 만들어지는 곳이다
+2. 전체 동작
+   - 두 폴더의 내용을 차례로 보여 준다. 비어 있으면 폴더 이름만 나온다.
+
+**`ps -eo user,pid,args`**
+
+1. 구성 요소별 상세 분석
+   - `ps` (Process Status): 실행 중인 프로세스를 보여 준다
+   - `-e` (Every): 모든 프로세스를 본다
+   - `-o` (Output): 보여 줄 항목을 고른다
+     - `user`: 실행한 계정
+     - `pid`: Process ID. 프로세스 번호
+     - `args`: Arguments. 실행한 명령 전체
+2. 전체 동작
+   - 컨테이너에서 실행 중인 모든 프로그램을 보여 준다.
+
+</details>
 
 ```text
 $ id agent-admin
@@ -87,6 +172,39 @@ export AGENT_HOME=/home/agent-admin/agent-app
 
 `umask 022`는 새로 만드는 파일과 폴더를 소유자만 수정할 수 있게 한다. OrbStack의 `docker exec` 셸은 umask가 `0000`이어서, 이 설정이 없으면 2.1에서 `/run/sshd must be owned by root and not group or world-writable` 오류로 sshd가 실행되지 않는다.
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`umask 022`**
+
+1. 구성 요소별 상세 분석
+   - `umask` (User File-Creation Mask): 새로 만드는 파일에서 뺄 권한을 정한다
+   - `022`: 소유자, 그룹, 그 외 순서로 뺄 권한이다
+     - `0`: 소유자에게서는 아무것도 빼지 않는다
+     - `2`: 그룹에게서 쓰기(w)를 뺀다
+     - `2`: 그 외 사용자에게서 쓰기(w)를 뺀다
+2. 전체 동작
+   - 셸에 "앞으로 만드는 파일은 소유자만 고칠 수 있게 하라"고 정해 둔다. 이후 이 셸에서 만드는 모든 파일과 폴더에 적용된다.
+
+**`export AGENT_HOME=/home/agent-admin/agent-app`**
+
+1. 구성 요소별 상세 분석
+   - `export` (내보내다): 변수를 이 셸이 실행하는 프로그램에도 전달한다
+   - `AGENT_HOME`: 변수의 이름이다
+   - `=`: 값을 넣는다. 양쪽에 공백을 두면 안 된다
+   - `/home/agent-admin/agent-app`: 변수에 넣을 값이다
+2. 전체 동작
+   - 이후 명령의 `$AGENT_HOME`을 셸이 실행 직전에 이 경로로 바꿔 준다.
+
+| umask | 새 폴더(기본 777) | 새 파일(기본 666) | 다른 계정이 고칠 수 있는가 |
+|---|---|---|---|
+| `000` | 777 | 666 | **있다** |
+| `022` | 755 | 644 | 없다 |
+
+두 설정은 **지금 쓰는 터미널에만** 적용된다. `exit`로 나갔다 다시 들어오면 다시 실행해야 한다.
+
+</details>
+
 2절의 설정은 **root 권한**으로 한다. `docker exec`로 들어가면 처음부터 root이며, `whoami`로 확인할 수 있다. 프롬프트 끝이 `#`이면 root, `$`이면 일반 사용자다.
 
 <details>
@@ -115,6 +233,23 @@ docker-compose down -v
 docker-compose up -d
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`docker-compose down -v`**
+
+1. 구성 요소별 상세 분석
+   - `down`: 컨테이너와 네트워크를 지운다
+   - `-v` (--volumes): 로그를 저장한 볼륨까지 지운다
+2. 전체 동작
+   - 컨테이너를 멈추고 지운 다음 볼륨도 지운다. 쌓인 로그까지 사라지며 되돌릴 수 없다.
+
+**`docker-compose up -d`**
+
+- 전체 동작: 이미 만들어 둔 이미지로 새 컨테이너를 시작한다. 파일을 고치지 않았다면 `--build`는 필요 없다.
+
+</details>
+
 ### 1.3 한 번에 구성하는 방법(선택)
 
 직접 입력하지 않고 완성된 상태를 만들려면 호스트에서 다음을 실행한다.
@@ -122,6 +257,18 @@ docker-compose up -d
 ```bash
 docker exec agent-server /opt/agent-src/server/start.sh
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`docker exec agent-server /opt/agent-src/server/start.sh`**
+
+1. 구성 요소별 상세 분석
+   - `/opt/agent-src/server/start.sh`: 컨테이너 안에 있는 스크립트의 경로다
+2. 전체 동작
+   - 컨테이너 안에서 `start.sh`를 실행한다. 이 스크립트가 설정 스크립트 4개를 차례로 실행하고, 끝나면 내 터미널로 돌아온다. 대화할 필요가 없어 `-it`를 붙이지 않는다.
+
+</details>
 
 [start.sh](server/start.sh)는 2절의 명령을 나눠 담은 스크립트 4개를 순서대로 호출한다. 여러 번 실행해도 결과가 같고 프로그램이 중복으로 뜨지 않는다.
 
@@ -153,6 +300,74 @@ docker exec agent-server /opt/agent-src/server/start.sh
    >>> Key Path Mismatch. Expected: /home/agent-admin/agent-app/api_keys
 ```
 
+### 1.5 명령 찾아보기
+
+각 명령의 뜻과 옵션은 **처음 나오는 곳에서 한 번만** 설명한다. 뒤에서는 새로 나온 옵션과 그 명령의 전체 동작만 적는다. 앞에서 설명한 명령의 뜻을 다시 보려면 아래 표에서 설명한 곳을 찾는다.
+
+<details>
+<summary><b>명령별로 설명한 곳</b> (눌러서 펼치기)</summary>
+
+| 명령 | 이름의 뜻 | 설명한 곳 |
+|---|---|---|
+| `awk` | 만든 세 사람의 성 Aho, Weinberger, Kernighan | 5.3 로그가 급증할 때의 대응 |
+| `cat` | Concatenate | 2.1 SSH 설정 |
+| `cd` | Change Directory | 1.2 컨테이너 준비 |
+| `chmod` | Change Mode | 2.1 SSH 설정 |
+| `chown` | Change Owner | 2.5 환경 변수와 키 파일 |
+| `cron` | 그리스어 chronos(시간) | 2.10 cron 자동 실행 |
+| `crontab` | Cron Table | 2.10 cron 자동 실행 |
+| `cut` | 자르다 | 2.1 SSH 설정 |
+| `date` | - | 2.10 cron 자동 실행 |
+| `docker` | - | 1.2 컨테이너 준비 |
+| `docker-compose` | - | 1.2 컨테이너 준비 |
+| `du` | Disk Usage | 5.3 로그가 급증할 때의 대응 |
+| `echo` | - | 2.1 SSH 설정 |
+| `env` | Environment | 2.5 환경 변수와 키 파일 |
+| `export` | 내보내다 | 1.2 컨테이너 준비 |
+| `find` | 찾다 | 3.2 log_retention.sh – 로그 보존 정책 |
+| `fuser` | File User | 3.2 log_retention.sh – 로그 보존 정책 |
+| `getent` | Get Entries | 2.1 SSH 설정 |
+| `getfacl` | Get File Access Control Lists | 2.4 디렉토리 구조와 접근 권한 |
+| `git` | - | 1.2 컨테이너 준비 |
+| `grep` | Global Regular Expression Print | 2.1 SSH 설정 |
+| `groupadd` | Group Add | 2.3 계정과 그룹 |
+| `gzip` | GNU Zip | 3.2 log_retention.sh – 로그 보존 정책 |
+| `head` | 머리 | 2.6 앱 실행 |
+| `id` | Identity | 1.2 컨테이너 준비 |
+| `install` | - | 2.1 SSH 설정 |
+| `ln` | Link | 2.5 환경 변수와 키 파일 |
+| `logrotate` | Log Rotate | 2.9 로그 기록과 용량 관리 |
+| `ls` | List | 1.2 컨테이너 준비 |
+| `mkdir` | Make Directory | 2.1 SSH 설정 |
+| `pgrep` | Process Grep | 5. 자동화 스크립트 소스코드 |
+| `pkill` | Process Kill | 2.2 방화벽 설정 |
+| `ps` | Process Status | 1.2 컨테이너 준비 |
+| `rm` | Remove | 2.1 SSH 설정 |
+| `runuser` | Run as User | 2.6 앱 실행 |
+| `sed` | Stream Editor | 2.9 로그 기록과 용량 관리 |
+| `seq` | Sequence | 2.9 로그 기록과 용량 관리 |
+| `setfacl` | Set File Access Control Lists | 2.4 디렉토리 구조와 접근 권한 |
+| `sleep` | - | 2.2 방화벽 설정 |
+| `sort` | - | 5.3 로그가 급증할 때의 대응 |
+| `ss` | Socket Statistics | 2.1 SSH 설정 |
+| `ssh` | Secure Shell | 2.1 SSH 설정 |
+| `ssh-keygen` | SSH Key Generation | 2.1 SSH 설정 |
+| `sshd` | Secure Shell Daemon | 2.1 SSH 설정 |
+| `su` | Substitute User | 2.4 디렉토리 구조와 접근 권한 |
+| `sudo` | Substitute User, Do | 2.7 monitor.sh 설치와 권한 |
+| `tail` | 꼬리 | 2.9 로그 기록과 용량 관리 |
+| `timeout` | - | 2.2 방화벽 설정 |
+| `touch` | 만지다 | 2.4 디렉토리 구조와 접근 권한 |
+| `truncate` | 잘라 내다 | 2.9 로그 기록과 용량 관리 |
+| `ufw` | Uncomplicated Firewall | 1.2 컨테이너 준비 |
+| `umask` | User File-Creation Mask | 1.2 컨테이너 준비 |
+| `useradd` | User Add | 2.3 계정과 그룹 |
+| `usermod` | User Modify | 2.3 계정과 그룹 |
+| `visudo` | Vi + Sudo | 2.7 monitor.sh 설치와 권한 |
+| `wc` | Word Count | 2.5 환경 변수와 키 파일 |
+
+</details>
+
 ## 2. 수행 내역
 
 ### 2.1 SSH 설정
@@ -179,15 +394,64 @@ sshd -t && echo "sshd config OK"
 <details>
 <summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
 
-| 명령 | 이유 |
-|---|---|
-| `cat > 파일 <<'EOF'` | 다음 `EOF`까지의 내용을 파일로 만든다. Ubuntu의 `sshd_config`는 `sshd_config.d/*.conf`를 먼저 읽고 먼저 읽은 값을 쓰므로, 원본을 고치지 않고 바꿀 수 있다 |
-| `Port 20022` | 22번을 노리는 자동 스캔을 줄인다 |
-| `PermitRootLogin no` | 비밀번호든 키든 root 로그인을 모두 거부한다. 이름이 알려진 최고 권한 계정을 공격 대상에서 뺀다 |
-| `ssh-keygen -A` | SSH 서버 키가 없으면 만든다. 없으면 sshd가 실행되지 않는다 |
-| `mkdir -p /run/sshd` | sshd가 실행될 때 필요한 폴더를 만든다 |
-| `sshd -t` | 실행 전에 설정 문법을 검사한다 |
-| `/usr/sbin/sshd` | SSH 서버를 백그라운드로 실행한다. 전체 경로로 실행해야 한다 |
+**`cat > /etc/ssh/sshd_config.d/00-agent.conf <<'EOF' ... EOF`**
+
+1. 구성 요소별 상세 분석
+   - `cat` (Concatenate): 입력받은 내용을 그대로 출력한다
+   - `>`: 화면 대신 파일에 저장한다. 파일이 있으면 덮어쓴다
+   - `/etc/ssh/sshd_config.d/00-agent.conf`: 만들 파일이다
+     - `sshd_config.d`: SSH 서버의 추가 설정을 모아 두는 폴더
+     - `00-`: 이름순으로 읽으므로 가장 먼저 읽히게 하는 번호
+   - `<<'EOF'` (End Of File): 다음에 `EOF`만 적힌 줄이 나올 때까지를 입력으로 쓴다. 작은따옴표로 감싸면 내용의 `$`를 변수로 바꾸지 않는다
+   - `Port 20022`: SSH가 사용할 포트다. 22번을 노리는 자동 스캔을 줄인다
+   - `PermitRootLogin no`: 비밀번호든 키든 root 로그인을 모두 거부한다
+2. 전체 동작
+   - 두 줄짜리 설정 파일을 만든다. Ubuntu의 `sshd_config`는 이 폴더를 먼저 읽고 먼저 읽은 값을 쓰므로, 원본을 고치지 않고 설정을 바꿀 수 있다. 아직 파일만 만든 상태이고, 실제 적용은 sshd를 실행할 때 된다.
+
+**`chmod 644 /etc/ssh/sshd_config.d/00-agent.conf`**
+
+1. 구성 요소별 상세 분석
+   - `chmod` (Change Mode): 파일의 권한(mode)을 바꾼다
+   - `644`: 소유자, 그룹, 그 외 순서의 권한이다
+     - `6`: 소유자는 읽기(4) + 쓰기(2)
+     - `4`: 그룹은 읽기
+     - `4`: 그 외도 읽기
+2. 전체 동작
+   - 설정 파일을 root만 고칠 수 있게 한다.
+
+**`ssh-keygen -A`**
+
+1. 구성 요소별 상세 분석
+   - `ssh-keygen` (SSH Key Generation): SSH 키를 만든다
+   - `-A` (All): 모든 종류의 서버 키 중 없는 것을 만든다
+2. 전체 동작
+   - `/etc/ssh/`에 서버 키가 있는지 보고 없는 것만 만든다. 서버 키는 접속하는 쪽이 진짜 서버인지 확인할 때 쓰며, 하나도 없으면 sshd가 실행되지 않는다.
+
+**`mkdir -p /run/sshd`**
+
+1. 구성 요소별 상세 분석
+   - `mkdir` (Make Directory): 폴더를 만든다
+   - `-p` (--parents): 중간 폴더까지 만들고, 이미 있어도 오류를 내지 않는다
+   - `/run/sshd`: sshd가 실행될 때 필요로 하는 폴더다
+2. 전체 동작
+   - 폴더가 없으면 만들고 있으면 그대로 둔다. 이 폴더가 없거나 다른 사용자가 고칠 수 있으면 sshd가 실행을 거부한다.
+
+**`sshd -t && echo "sshd config OK"`**
+
+1. 구성 요소별 상세 분석
+   - `sshd` (Secure Shell Daemon): SSH 접속을 받는 서버다. daemon은 뒤에서 계속 실행되는 프로그램이다
+   - `-t` (Test): 서버를 실행하지 않고 설정 문법만 검사한다
+   - `&&` (And): 앞 명령이 성공했을 때만 뒤 명령을 실행한다
+   - `echo "..."`: 글자를 화면에 출력한다
+2. 전체 동작
+   - 설정에 오류가 없으면 `sshd config OK`가 나온다. 오류가 있으면 원인이 출력되고 `OK`는 나오지 않는다.
+
+**`/usr/sbin/sshd`**
+
+1. 구성 요소별 상세 분석
+   - `/usr/sbin/` (System Binaries): 시스템 관리용 프로그램이 있는 폴더다
+2. 전체 동작
+   - 설정을 읽고 20022번 포트를 연 뒤, 백그라운드에서 접속을 기다린다. sshd는 자신을 다시 실행해야 하므로 전체 경로로 실행해야 한다.
 
 </details>
 
@@ -198,7 +462,40 @@ sshd -T | grep -E '^(port|permitrootlogin) '
 ss -tulnp | grep sshd
 ```
 
-`sshd -T`는 모든 설정 파일을 합쳐 실제로 적용되는 값을 출력한다. `ss -tulnp`는 TCP(`-t`)·UDP(`-u`) 중 대기 중인(`-l`) 포트를 숫자로(`-n`), 프로세스와 함께(`-p`) 보여 준다.
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`sshd -T | grep -E '^(port|permitrootlogin) '`**
+
+1. 구성 요소별 상세 분석
+   - `sshd -T` (Extended Test): 모든 설정 파일을 합쳐 실제로 적용될 값을 출력한다
+   - `|` (Pipe): 앞 명령의 출력을 뒤 명령의 입력으로 넘긴다
+   - `grep` (Global Regular Expression Print): 조건에 맞는 줄만 출력한다
+   - `-E` (--extended-regexp): `(A|B)` 같은 확장 문법을 쓰게 한다
+   - `'^(port|permitrootlogin) '`: 찾을 조건이다
+     - `^`: 줄의 맨 앞
+     - `(A|B)`: A 또는 B
+     - 끝의 공백: 이름이 비슷한 다른 설정을 뺀다
+2. 전체 동작
+   - sshd가 설정 전체를 출력하면, grep이 그중 포트와 root 로그인 두 줄만 남긴다.
+
+**`ss -tulnp | grep sshd`**
+
+1. 구성 요소별 상세 분석
+   - `ss` (Socket Statistics): 열린 포트와 연결을 보여 준다
+   - `-t` (--tcp): TCP 포트를 본다
+   - `-u` (--udp): UDP 포트를 본다
+   - `-l` (--listening): 접속을 기다리는 것만 본다
+   - `-n` (--numeric): 포트를 이름이 아닌 숫자로 보여 준다
+   - `-p` (--processes): 포트를 쓰는 프로세스를 보여 준다
+2. 전체 동작
+   - 서버에서 기다리고 있는 포트를 모두 구한 뒤 sshd가 연 것만 보여 준다. 20022번만 나와야 한다.
+
+**결과 읽는 법:** `0.0.0.0:20022`는 모든 IPv4 주소의 20022번 포트에서, `[::]:20022`는 모든 IPv6 주소에서 접속을 기다린다는 뜻이다. `LISTEN`은 접속을 기다리는 상태다.
+
+`sshd -T`는 **설정값**을, `ss`는 **실제로 열린 포트**를 보여 준다. 설정을 바꾸고 sshd를 다시 실행하지 않으면 둘이 다를 수 있으므로 함께 확인한다.
+
+</details>
 
 **결과**
 
@@ -240,24 +537,89 @@ rm -r /tmp/k /tmp/k.pub /root/.ssh /home/agent-admin/.ssh
 <details>
 <summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
 
-**흐름:** 시험용 키 한 쌍을 만들고 → 두 계정에 같은 공개 키를 등록하고 → 각각 접속해 보고 → 시험에 쓴 키를 지운다. 공개 키(`k.pub`)는 서버에 등록하는 자물쇠, 개인 키(`k`)는 접속하는 사람이 가진 열쇠와 같다.
+**`ssh-keygen -q -t ed25519 -N '' -f /tmp/k`**
 
-**1단계 – 키 만들기**
+1. 구성 요소별 상세 분석
+   - `-q` (Quiet): 진행 메시지를 출력하지 않는다
+   - `-t ed25519` (Type): 키의 종류다. 짧고 안전해 요즘 권장되는 방식이다
+   - `-N ''` (New Passphrase): 키의 암호를 비워 둔다. 만들 때도 접속할 때도 키의 암호를 묻지 않는다
+   - `-f /tmp/k` (File): 저장할 위치다
+2. 전체 동작
+   - 개인 키 `/tmp/k`(열쇠)와 공개 키 `/tmp/k.pub`(자물쇠)을 만든다. 공개 키는 서버에 등록하고, 개인 키는 접속하는 사람이 가진다.
 
-| 부분 | 뜻 |
-|---|---|
-| `ssh-keygen` | SSH 키 한 쌍을 만든다 |
-| `-q` | 진행 메시지를 출력하지 않는다 |
-| `-t ed25519` | 키의 종류. 짧고 안전해 요즘 권장되는 방식이다 |
-| `-N ''` | 키의 암호를 비워 둔다. 접속할 때 암호를 묻지 않아 시험하기 쉽다. 실제로 쓸 키에는 암호를 넣는 것이 안전하다 |
-| `-f /tmp/k` | 저장 위치. 개인 키 `/tmp/k`와 공개 키 `/tmp/k.pub`이 만들어진다 |
+**`for u in agent-admin root; do ... done`**
 
-**암호를 비워 두면 묻지 않는가?** 키를 만들 때도, 접속할 때도 키의 암호를 묻지 않는다.
+1. 구성 요소별 상세 분석
+   - `for u in A B`: 변수 `u`에 A와 B를 차례로 넣는다
+   - `do ... done`: 값을 넣을 때마다 이 사이의 명령을 실행한다
+2. 전체 동작
+   - 안쪽의 세 줄을 `agent-admin`으로 한 번, `root`로 한 번 실행한다. 두 계정에 같은 공개 키가 등록된다.
 
-| 언제 | `-N ''`를 쓰면 | `-N`을 쓰지 않으면 |
-|---|---|---|
-| 키를 만들 때 | 묻지 않고 바로 만든다 | 암호를 묻는다. Enter만 두 번 누르면 `-N ''`와 같다 |
-| 접속할 때 | 묻지 않는다 | 암호를 넣어 만들었다면 그 키의 암호를 묻는다 |
+**`h=$(getent passwd $u | cut -d: -f6)`**
+
+1. 구성 요소별 상세 분석
+   - `h=$( ... )`: 괄호 안 명령의 출력을 변수 `h`에 넣는다
+   - `getent` (Get Entries): 시스템의 목록에서 항목을 찾는다. 누구나 실행할 수 있다
+   - `passwd`: 계정 목록에서 찾는다. 비밀번호는 들어 있지 않다
+   - `cut` (자르다): 줄에서 필요한 칸만 잘라 낸다
+   - `-d:` (--delimiter): 콜론(`:`)을 기준으로 칸을 나눈다
+   - `-f6` (--fields): 6번째 칸만 꺼낸다
+2. 전체 동작
+   - `root:x:0:0:root:/root:/bin/bash` 같은 줄에서 6번째 칸인 홈 폴더만 꺼낸다. `root`의 홈은 `/home/root`가 아니라 `/root`이므로 이렇게 찾는다.
+
+**`install -d -o $u -g $u -m 700 $h/.ssh`**
+
+1. 구성 요소별 상세 분석
+   - `install`: 파일을 복사하거나 폴더를 만들면서 소유자와 권한까지 지정한다
+   - `-d` (--directory): 파일 복사가 아니라 폴더를 만든다
+   - `-o $u` (--owner): 소유자다
+   - `-g $u` (--group): 그룹이다
+   - `-m 700` (--mode): 권한이다. 소유자, 그룹, 그 외 순서이며 읽기 4, 쓰기 2, 실행(폴더는 들어가기) 1을 더한 값이다
+     - `7`: 소유자는 4 + 2 + 1, 즉 모두 가능
+     - `0`: 그룹과 그 외는 없음
+2. 전체 동작
+   - 홈에 본인만 들어갈 수 있는 `.ssh` 폴더를 만든다. `mkdir`, `chown`, `chmod`를 차례로 실행한 것과 같다.
+
+**`install -o $u -g $u -m 600 /tmp/k.pub $h/.ssh/authorized_keys`**
+
+1. 구성 요소별 상세 분석
+   - `-m 600` (--mode): 소유자만 읽고 쓸 수 있다
+   - `/tmp/k.pub`: 복사할 원본, 즉 공개 키다
+   - `authorized_keys` (Authorized Keys): 이 계정에 접속을 허용할 공개 키의 목록이다
+2. 전체 동작
+   - 공개 키를 접속 허용 목록으로 복사한다. 다른 사용자가 고칠 수 있는 `.ssh`나 목록은 sshd가 믿지 않고 무시하므로 권한까지 지정한다.
+
+**`S="ssh -i /tmp/k -p 20022 -o ... "`**
+
+1. 구성 요소별 상세 분석
+   - `S="..."`: 두 번 쓸 긴 명령을 변수에 담는다
+   - `ssh` (Secure Shell): 암호화된 연결로 다른 컴퓨터에 접속한다
+   - `-i /tmp/k` (Identity File): 접속에 쓸 개인 키다
+   - `-p 20022` (Port): 접속할 포트다. 없으면 22번으로 접속한다
+   - `-o 이름=값` (Option): 설정을 이번 접속에만 적용한다
+     - `StrictHostKeyChecking=no`: 처음 접속하는 서버를 믿을지 묻지 않는다. 자기 자신에게 접속하는 시험이라 쓰며, 실제 서버에는 쓰지 않는다
+     - `UserKnownHostsFile=/dev/null`: 서버 정보를 저장하지 않는다
+     - `LogLevel=ERROR`: 안내 문구는 숨기고 오류만 보여 준다
+     - `BatchMode=yes`: 비밀번호를 묻지 않고 바로 실패한다
+2. 전체 동작
+   - 명령을 저장만 하고 실행하지는 않는다.
+
+**`$S agent-admin@127.0.0.1 id`**
+
+1. 구성 요소별 상세 분석
+   - `$S`: 저장한 `ssh ...` 명령으로 바뀐다
+   - `agent-admin@127.0.0.1`: `계정@주소`이다. `127.0.0.1`은 자기 자신, 즉 이 컨테이너다
+   - 끝의 `id`: 접속한 서버에서 실행할 명령이다
+2. 전체 동작
+   - 키로 접속해 `id`를 실행하고 바로 끊는다. 계정 정보가 나오면 접속에 성공한 것이다. 다음 줄은 같은 키로 `root`에 접속하며, `Permission denied`가 나와야 정상이다.
+
+**`rm -r /tmp/k /tmp/k.pub /root/.ssh /home/agent-admin/.ssh`**
+
+1. 구성 요소별 상세 분석
+   - `rm` (Remove): 파일을 지운다
+   - `-r` (--recursive): 폴더와 그 안의 내용까지 지운다
+2. 전체 동작
+   - 시험용 키와 두 계정의 `.ssh` 폴더를 지운다. 여기서는 방금 만든 폴더라 괜찮지만, **이미 쓰던 SSH 키가 있는 서버라면 `.ssh`를 통째로 지우면 안 된다.**
 
 키의 암호와 계정 비밀번호는 다르다.
 
@@ -268,44 +630,10 @@ rm -r /tmp/k /tmp/k.pub /root/.ssh /home/agent-admin/.ssh
 
 서버가 키를 받아 주지 않으면(공개 키 미등록, `.ssh` 권한 오류 등) SSH는 계정 비밀번호를 물을 수 있다. 이 시험에서는 `BatchMode=yes` 때문에 묻지 않고 바로 실패한다.
 
-**2단계 – 두 계정에 공개 키 등록**
-
-| 부분 | 뜻 |
-|---|---|
-| `for u in agent-admin root; do ... done` | `u`에 계정 이름을 하나씩 넣어 같은 작업을 두 번 한다 |
-| `getent passwd $u` | 계정 정보 한 줄을 출력한다. 예: `root:x:0:0:root:/root:/bin/bash` |
-| `cut -d: -f6` | `:`로 나눈 6번째 칸, 즉 홈 디렉토리만 꺼낸다 |
-| `h=$( ... )` | 그 결과를 변수 `h`에 담는다. `agent-admin`은 `/home/agent-admin`, `root`는 `/root`다 |
-| `install -d ... -m 700 $h/.ssh` | 소유자만 들어갈 수 있는 `.ssh` 폴더를 만든다 |
-| `install ... -m 600 /tmp/k.pub $h/.ssh/authorized_keys` | 공개 키를 접속 허용 목록 파일로 복사하고, 소유자만 읽고 쓰게 한다 |
-
-소유자와 권한을 지정하는 이유는, 다른 사용자가 고칠 수 있는 `.ssh`나 `authorized_keys`는 sshd가 믿지 않고 무시하기 때문이다.
-
 **root가 필요한 부분:** 계정 정보를 읽는 것은 누구나 할 수 있지만, 다른 사람의 홈에 쓰는 것은 root만 할 수 있다.
 
 - **`getent passwd`는 누구나 실행할 수 있다.** 읽는 파일인 `/etc/passwd`가 모든 사용자에게 공개되어 있다. 비밀번호 칸에는 `x`만 있고, 실제 비밀번호 해시는 일반 사용자가 읽을 수 없는 `/etc/shadow`에 있다.
 - **`install`은 root로 실행해야 한다.** `/root`는 root만 들어갈 수 있고, `-o`로 소유자를 다른 계정으로 지정하는 것도 root만 할 수 있다. 일반 사용자는 자기 홈에 자기 소유의 `.ssh`만 만들 수 있다.
-
-**3단계 – 접속 시험**
-
-`S="ssh ..."`는 두 번 쓸 긴 명령을 변수에 담은 것이다. `$S agent-admin@127.0.0.1 id`는 `ssh (옵션들) agent-admin@127.0.0.1 id`로 바뀌어 실행된다.
-
-| 부분 | 뜻 |
-|---|---|
-| `-i /tmp/k` | 접속에 쓸 개인 키 |
-| `-p 20022` | 접속할 포트. 없으면 22번으로 접속한다 |
-| `-o StrictHostKeyChecking=no` | 처음 접속하는 서버를 믿을지 묻지 않는다 |
-| `-o UserKnownHostsFile=/dev/null` | 서버 정보를 저장하지 않아 시험 흔적이 남지 않는다 |
-| `-o LogLevel=ERROR` | 안내 문구는 숨기고 오류만 보여 준다 |
-| `-o BatchMode=yes` | 비밀번호를 묻지 않고 바로 실패한다. 키로만 시험할 수 있다 |
-| `agent-admin@127.0.0.1` | `계정@주소`. `127.0.0.1`은 자기 자신, 즉 이 컨테이너다 |
-| 끝의 `id` | 접속해서 실행할 명령. 계정 정보를 출력하고 바로 접속을 끝낸다 |
-
-`StrictHostKeyChecking=no`는 자기 자신에게 접속하는 시험이라 쓴 것이다. 실제 서버에 쓰면 가짜 서버를 알아채지 못하므로 쓰지 않는다.
-
-**4단계 – 정리**
-
-`rm -r`로 시험용 키와 두 계정의 `.ssh` 폴더를 지운다. **이미 쓰던 SSH 키가 있는 서버라면 `.ssh`를 통째로 지우면 안 된다.** 여기서는 방금 만든 폴더라 지워도 된다.
 
 </details>
 
@@ -352,13 +680,45 @@ ufw --force enable
 <details>
 <summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
 
-| 명령 | 이유 |
-|---|---|
-| `ufw --force reset` | 이전 규칙을 지워, 여기 적은 규칙만 남게 한다. `--force`는 확인 질문을 건너뛴다 |
-| `ufw default deny incoming` | 규칙에 없는, 밖에서 들어오는 연결을 모두 차단한다 |
-| `ufw default allow outgoing` | 서버에서 밖으로 나가는 연결은 허용한다 |
-| `ufw allow 20022/tcp`, `15034/tcp` | 필요한 두 포트만 연다. `/tcp`를 빼면 UDP까지 열린다 |
-| `ufw --force enable` | 방화벽을 켠다. 허용 규칙보다 먼저 켜면 원격 서버에서는 SSH 접속이 막힐 수 있어 **마지막에** 실행한다 |
+**`ufw --force reset`**
+
+1. 구성 요소별 상세 분석
+   - `--force`: 계속할지 묻지 않고 바로 실행한다
+   - `reset`: 방화벽을 끄고 규칙을 모두 지운다
+2. 전체 동작
+   - 이전 규칙을 지우고 처음 상태로 돌린다. 그래서 여기에 적은 규칙만 남는다.
+
+**`ufw default deny incoming`**
+
+1. 구성 요소별 상세 분석
+   - `default`: 규칙에 없는 접속을 어떻게 할지 정한다
+   - `deny`: 막는다
+   - `incoming`: 밖에서 들어오는 접속이다
+2. 전체 동작
+   - 들어오는 접속은 따로 허용하지 않는 한 모두 막는다.
+
+**`ufw default allow outgoing`**
+
+1. 구성 요소별 상세 분석
+   - `allow`: 허용한다
+   - `outgoing`: 서버에서 밖으로 나가는 접속이다
+2. 전체 동작
+   - 서버가 밖으로 접속하는 것은 막지 않는다. 패키지 설치 같은 작업에 필요하다.
+
+**`ufw allow 20022/tcp comment 'SSH'`**
+
+1. 구성 요소별 상세 분석
+   - `20022/tcp` (Transmission Control Protocol): `포트/프로토콜`이다. `/tcp`를 빼면 UDP까지 열린다
+   - `comment 'SSH'`: 규칙에 붙이는 메모다. 동작에는 영향이 없다
+2. 전체 동작
+   - 20022번으로 들어오는 TCP 접속을 허용한다. 다음 줄의 `15034/tcp`도 같은 방법으로 앱의 포트를 허용한다.
+
+**`ufw --force enable`**
+
+1. 구성 요소별 상세 분석
+   - `enable`: 방화벽을 켠다
+2. 전체 동작
+   - 지금까지 등록한 정책과 규칙을 실제로 적용한다. 허용 규칙보다 먼저 켜면 원격 서버에서는 내 SSH 접속이 막힐 수 있어 마지막에 실행한다.
 
 </details>
 
@@ -367,6 +727,29 @@ ufw --force enable
 ```bash
 ufw status verbose
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`ufw status verbose`**
+
+1. 구성 요소별 상세 분석
+   - `verbose` (자세한): 기본 정책과 로그 설정까지 보여 준다
+2. 전체 동작
+   - 방화벽이 켜져 있는지, 기본 정책이 차단인지, 어떤 포트를 열었는지 한 번에 확인한다. 설정은 바꾸지 않는다.
+
+**결과 읽는 법**
+
+| 출력 | 뜻 |
+|---|---|
+| `Status: active` | 방화벽이 켜져 있다 |
+| `deny (incoming)` | 들어오는 접속은 규칙에 없으면 막는다 |
+| `allow (outgoing)` | 나가는 접속은 허용한다 |
+| `deny (routed)` | 이 서버를 거쳐 다른 곳으로 가는 접속은 막는다 |
+| `20022/tcp ALLOW IN Anywhere` | 어디서든(`Anywhere`) 20022번으로 들어오는 TCP 접속을 허용한다 |
+| `# SSH` | 규칙에 붙인 메모(`comment`) |
+
+</details>
 
 **결과**
 
@@ -392,6 +775,18 @@ To                         Action      From
 /usr/sbin/sshd -p 8080
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`/usr/sbin/sshd -p 8080`**
+
+1. 구성 요소별 상세 분석
+   - `-p 8080` (Port): 설정 파일의 20022 대신 8080번을 쓴다
+2. 전체 동작
+   - SSH 서버를 하나 더 띄워 8080번에서 기다리게 한다. 원래 있던 20022번 sshd에는 영향이 없다.
+
+</details>
+
 **호스트의 다른 터미널에서** 별도의 컨테이너로 접속해 본다.
 
 ```bash
@@ -405,41 +800,38 @@ done"
 <details>
 <summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
 
-**흐름:** `agent-server`의 IP를 알아내고 → 임시 컨테이너를 하나 띄워 → 그 안에서 세 포트에 차례로 접속해 보고 → 접속되면 `open`, 안 되면 `blocked`를 출력한다.
+**`IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' agent-server)`**
+
+1. 구성 요소별 상세 분석
+   - `docker inspect` (검사하다): 컨테이너의 상세 정보를 출력한다
+   - `-f '...'` (--format): 그중 필요한 값만 꺼낸다
+     - `{{range ...Networks}} ... {{end}}`: 연결된 네트워크를 하나씩 살펴본다
+     - `{{.IPAddress}}`: 그 네트워크에서 쓰는 IP 주소다
+2. 전체 동작
+   - `agent-server`의 IP 주소를 알아내 변수 `IP`에 넣는다.
+
+**`docker run --rm --platform linux/amd64 agent-server:b4-1 bash -c "..."`**
+
+1. 구성 요소별 상세 분석
+   - `docker run`: 새 컨테이너를 만들어 실행한다
+   - `--rm` (Remove): 끝나면 컨테이너를 자동으로 지운다
+   - `--platform linux/amd64`: 이미지와 같은 CPU 종류로 실행한다
+   - `agent-server:b4-1`: 사용할 이미지다. 이미 만들어 둔 것을 다시 쓴다
+   - `bash -c "..."` (Command): bash를 띄워 이 명령을 실행한다
+2. 전체 동작
+   - 임시 컨테이너를 하나 띄워 안쪽의 반복문을 실행하고 지운다. `agent-server`의 **바깥에서** 접속하기 위해서다.
+
+**`timeout 3 bash -c "</dev/tcp/$IP/$p" 2>/dev/null && echo "$p open" || echo "$p blocked"`**
+
+1. 구성 요소별 상세 분석
+   - `timeout 3`: 3초 안에 끝나지 않으면 중단한다. UFW의 `deny`는 거절 응답 없이 버리므로, 없으면 오래 기다린다
+   - `</dev/tcp/주소/포트`: 그 주소와 포트로 TCP 접속을 시도한다(아래 설명). bash의 기능이라 `bash -c`로 실행한다
+   - `2>/dev/null`: 오류 출력(2)을 버린다. `/dev/null`은 쓴 내용을 모두 버리는 특수 파일이다
+   - `||` (Or): 앞이 실패했을 때만 뒤를 실행한다
+2. 전체 동작
+   - 포트마다 접속해 보고, 성공하면 `open`을, 실패하거나 3초가 지나면 `blocked`를 출력한다. `blocked`는 "접속되지 않았다"는 뜻이라 서비스가 꺼져 있어도 나온다. 그래서 앞에서 8080에 시험용 서비스를 먼저 띄웠다.
 
 **왜 다른 컨테이너에서 접속하는가?** UFW는 자기 자신에게 보내는 접속(`127.0.0.1`)을 막지 않는다. `agent-server` 안에서 시험하면 8080도 열린 것으로 나오므로, 바깥에서 접속해야 방화벽을 시험할 수 있다.
-
-**1단계 – IP 알아내기**
-
-| 부분 | 뜻 |
-|---|---|
-| `docker inspect agent-server` | 컨테이너의 상세 정보를 출력한다 |
-| `-f '{{ ... }}'` | 그중 필요한 값만 꺼낸다 |
-| `{{range .NetworkSettings.Networks}} ... {{end}}` | 컨테이너가 연결된 네트워크를 하나씩 살펴본다 |
-| `{{.IPAddress}}` | 그 네트워크에서 쓰는 IP 주소 |
-| `IP=$( ... )` | 결과를 변수 `IP`에 담는다 |
-
-**2단계 – 임시 컨테이너 띄우기**
-
-| 부분 | 뜻 |
-|---|---|
-| `docker run` | 새 컨테이너를 만들어 실행한다 |
-| `--rm` | 끝나면 컨테이너를 자동으로 지운다 |
-| `--platform linux/amd64` | 이미지와 같은 CPU 종류로 실행한다 |
-| `agent-server:b4-1` | 이미 만들어 둔 이미지를 다시 쓴다. 새로 받을 것이 없다 |
-| `bash -c "..."` | 컨테이너 안에서 실행할 명령 |
-
-**3단계 – 포트에 접속해 보기**
-
-| 부분 | 뜻 |
-|---|---|
-| `for p in 20022 15034 8080; do ... done` | `p`에 포트 번호를 하나씩 넣어 반복한다 |
-| `</dev/tcp/주소/포트` | 그 주소와 포트로 TCP 접속을 시도한다(아래 설명) |
-| `bash -c "..."` | `timeout`은 프로그램만 실행할 수 있다. `</dev/tcp/...`는 bash의 기능이므로 bash를 하나 띄워 그 안에서 실행한다 |
-| `timeout 3` | 3초 안에 끝나지 않으면 중단한다. UFW의 `deny`는 거절 응답 없이 버리므로, 없으면 오래 기다린다 |
-| `2>/dev/null` | 접속 실패 오류 문구를 숨긴다 |
-| `&& echo "open"` | 접속에 성공하면 출력한다 |
-| `\|\| echo "blocked"` | 실패하면 출력한다 |
 
 **`</dev/tcp/주소/포트`는 어떻게 접속을 시도하는가?**
 
@@ -458,20 +850,9 @@ done"
 
 `<`를 빠뜨리면 bash가 `/dev/tcp/...`라는 프로그램을 실행하려다 실패하므로, 포트가 열려 있어도 항상 `blocked`가 나온다. 또 bash의 기능이므로 Mac의 기본 셸인 zsh에서는 동작하지 않는다.
 
-**`&&`와 `||`는 어떻게 결과를 고르는가?** 모든 명령은 끝날 때 성공(0)이나 실패(0이 아닌 값)를 남긴다. `A && B`는 A가 성공하면 B를, `A || B`는 A가 실패하면 B를 실행한다. 그래서 접속에 성공하면 `open`, 실패하면 `blocked`가 출력된다.
-
 **`\"`와 `\$p`에 `\`를 붙이는 이유:** 큰따옴표 안의 변수는 호스트의 셸이 먼저 값으로 바꾼다. `$IP`는 호스트에서 구한 값이라 그대로 두고, `$p`는 컨테이너 안에서 정해지므로 `\`를 붙여 호스트가 바꾸지 않게 한다. `\"`는 바깥쪽 큰따옴표가 중간에 끝나지 않게 한다.
 
-**주의:** `blocked`는 "접속되지 않았다"는 뜻이다. 서비스가 꺼져 있어도 `blocked`로 나온다. 그래서 앞에서 8080에 시험용 서비스를 먼저 띄웠다.
-
 </details>
-
-**이 시험은 앱을 실행한 뒤 두 번까지만 정확하다.** 제공된 앱은 들어온 접속을 꺼내 처리하지 않아 두 번 접속하면 대기열이 가득 찬다. 세 번째부터는 방화벽과 관계없이 `15034 blocked`로 나온다. 이때는 컨테이너 안에서 앱을 재시작한 뒤 다시 시험한다.
-
-```bash
-pkill -INT -n -x agent-app-linux; sleep 4
-/opt/agent-src/server/4_app.sh
-```
 
 **결과**
 
@@ -486,6 +867,53 @@ pkill -INT -n -x agent-app-linux; sleep 4
 ```bash
 pkill -f 'sshd.*-p 8080'
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`pkill -f 'sshd.*-p 8080'`**
+
+1. 구성 요소별 상세 분석
+   - `pkill` (Process Kill): 조건에 맞는 프로세스를 찾아 종료 신호를 보낸다
+   - `-f` (--full): 프로그램 이름만이 아니라 실행한 명령 전체에서 찾는다
+   - `'sshd.*-p 8080'`: 찾을 조건이다
+     - `.*`: 사이에 무엇이 있어도 된다
+2. 전체 동작
+   - 실행한 명령에 `sshd`와 `-p 8080`이 함께 있는 프로세스만 종료한다. 20022번 sshd에는 `-p 8080`이 없으므로 남는다.
+
+</details>
+
+**이 시험은 앱을 실행한 뒤 두 번까지만 정확하다.** 제공된 앱은 들어온 접속을 꺼내 처리하지 않아 두 번 접속하면 대기열이 가득 찬다. 세 번째부터는 방화벽과 관계없이 `15034 blocked`로 나온다. 이때는 컨테이너 안에서 앱을 재시작한 뒤 다시 시험한다.
+
+```bash
+pkill -INT -n -x agent-app-linux; sleep 4
+/opt/agent-src/server/4_app.sh
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`pkill -INT -n -x agent-app-linux; sleep 4`**
+
+1. 구성 요소별 상세 분석
+   - `-INT` (Interrupt): 보낼 신호다. Ctrl+C를 누른 것과 같다
+   - `-n` (--newest): 가장 나중에 시작된 것, 즉 앱의 자식 프로세스를 고른다
+   - `-x` (--exact): 이름이 정확히 같은 것만 찾는다
+   - `agent-app-linux`: 찾을 이름이다. 리눅스는 프로세스 이름을 15자까지만 기억하므로 뒤의 `-x86`을 뺀다
+   - `;`: 앞 명령의 성공과 관계없이 다음 명령을 실행한다
+   - `sleep 4`: 4초 동안 기다린다
+2. 전체 동작
+   - 앱에 정상 종료를 요청하고, 종료될 시간을 준다.
+
+**`/opt/agent-src/server/4_app.sh`**
+
+1. 구성 요소별 상세 분석
+   - `/opt/agent-src/server/` (Optional, Source): 이미지에 넣어 둔 원본 스크립트 폴더다
+   - `4_app.sh`: 2.6의 실행 명령을 담은 스크립트다
+2. 전체 동작
+   - 앱을 다시 실행한다. 접속 대기열이 비워져 다시 시험할 수 있다.
+
+</details>
 
 **판정: 정상.** `Status: active`이고 기본 정책이 `deny (incoming)`이며, 허용 규칙은 두 포트뿐이다. 8080은 서비스가 떠 있는데도 차단됐다. 증거: [02_firewall.txt](docs/evidence/02_firewall.txt)
 
@@ -529,11 +957,37 @@ usermod -aG agent-common agent-test
 <details>
 <summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
 
-| 명령 | 이유 |
-|---|---|
-| `groupadd -f` | 그룹을 만든다. `-f`는 이미 있어도 오류로 처리하지 않는다 |
-| `useradd -m -s /bin/bash` | 계정을 만든다. `-m`은 홈 디렉토리 생성, `-s`는 로그인 셸 지정 |
-| `usermod -aG` | 보조 그룹에 추가한다. **`-a`를 빼면 목록에 없는 기존 보조 그룹에서 빠진다** |
+**`groupadd -f agent-common`**
+
+1. 구성 요소별 상세 분석
+   - `groupadd` (Group Add): 그룹을 만든다
+   - `-f` (--force): 이미 있어도 오류로 처리하지 않는다
+   - `agent-common`: 만들 그룹의 이름이다
+2. 전체 동작
+   - `/etc/group`에 그룹을 추가한다. `agent-core`도 같은 방법으로 만든다.
+
+**`useradd -m -s /bin/bash agent-admin`**
+
+1. 구성 요소별 상세 분석
+   - `useradd` (User Add): 계정을 만든다
+   - `-m` (--create-home): 홈 폴더(`/home/agent-admin`)도 만든다
+   - `-s /bin/bash` (--shell): 로그인했을 때 쓸 셸이다. 빼면 기능이 적은 `/bin/sh`가 된다
+2. 전체 동작
+   - `/etc/passwd`에 계정을 추가하고 홈 폴더를 만든다. 계정과 이름이 같은 기본 그룹도 함께 생긴다. 비밀번호는 만들지 않으므로 비밀번호로는 로그인할 수 없다. 나머지 두 계정도 같다.
+
+**`usermod -aG agent-common,agent-core agent-admin`**
+
+1. 구성 요소별 상세 분석
+   - `usermod` (User Modify): 계정의 설정을 바꾼다
+   - `-a` (--append): 기존 보조 그룹에 더한다. 빼면 목록에 없는 기존 보조 그룹에서 빠진다
+   - `-G` (--groups): 보조 그룹을 지정한다
+   - `agent-common,agent-core`: 추가할 그룹이다. 쉼표로 잇고 공백은 넣지 않는다
+2. 전체 동작
+   - 계정을 두 그룹에 넣는다. 그룹에 허용된 폴더와 파일에 접근할 수 있게 된다. `agent-test`는 `agent-common`에만 넣어 키와 로그에서 제외한다.
+
+**순서:** 없는 그룹에는 계정을 넣을 수 없으므로 그룹 → 계정 → 소속 순으로 실행한다.
+
+**기본 그룹과 보조 그룹:** `useradd`는 계정과 이름이 같은 기본 그룹을 함께 만든다(예: `agent-dev`). 새 파일은 보통 기본 그룹의 것이 된다. 보조 그룹은 추가로 소속된 그룹이며, 그 그룹에 허용된 파일에 접근할 수 있게 한다. 이미 로그인한 세션에는 다시 로그인해야 적용된다.
 
 </details>
 
@@ -543,6 +997,30 @@ usermod -aG agent-common agent-test
 id agent-admin; id agent-dev; id agent-test
 getent group agent-common agent-core
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`id agent-admin; id agent-dev; id agent-test`**
+
+- 전체 동작: 세 계정의 소속 그룹을 차례로 출력한다.
+
+**`getent group agent-common agent-core`**
+
+1. 구성 요소별 상세 분석
+   - `group`: 그룹 목록에서 찾는다. 계정 목록은 `passwd`이다
+   - `agent-common agent-core`: 찾을 그룹이다
+2. 전체 동작
+   - 두 그룹의 정보와 소속 계정을 출력한다.
+
+**결과 읽는 법**
+
+- `uid`는 계정 번호, `gid`는 기본 그룹, `groups`는 소속된 모든 그룹이다.
+- `agent-core:x:1001:agent-admin,agent-dev`는 `그룹 이름:비밀번호 자리:그룹 번호:소속 계정`이다.
+
+`id`는 계정을 기준으로, `getent group`은 그룹을 기준으로 같은 관계를 확인한다. `agent-test`가 `agent-core`에 **없는지**는 두 번째가 한눈에 보인다.
+
+</details>
 
 **결과**
 
@@ -596,13 +1074,96 @@ setfacl -d -m $ACL $AGENT_HOME/api_keys /var/log/agent-app
 <details>
 <summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
 
-| 명령 | 이유 |
-|---|---|
-| `setfacl -m g:agent-common:--x /home/agent-admin` | 홈은 750이라 다른 계정이 들어갈 수 없다. 통과 권한(`x`)만 주어 안쪽 폴더에 갈 수 있게 하고, 홈의 목록은 볼 수 없게 한다 |
-| `install -d -o -g -m` | 폴더를 만들면서 소유자, 그룹, 권한을 한 번에 지정한다 |
-| `-m 2770` | 소유자와 그룹만 읽기·쓰기·들어가기가 가능하다. 맨 앞 2(setgid)는 새 파일이 폴더의 그룹을 물려받게 한다 |
-| `setfacl -m` | 폴더 자체의 ACL을 설정한다. `o::---`는 그 외 사용자의 접근을 막는다 |
-| `setfacl -d -m` | 앞으로 폴더 안에 생길 파일에 적용될 기본 ACL. 만든 사람의 umask와 관계없이 그룹이 읽고 쓸 수 있게 한다 |
+**`setfacl -m g:agent-common:--x /home/agent-admin`**
+
+1. 구성 요소별 상세 분석
+   - `setfacl` (Set File Access Control Lists): 파일이나 폴더의 확장 접근 권한(ACL)을 설정한다
+   - `-m` (--modify): 기존 ACL을 모두 바꾸지 않고, 규칙을 추가하거나 수정한다
+   - `g:agent-common:--x`: 권한을 줄 대상과 수준이다. 콜론(`:`)으로 세 부분을 나눈다
+     - `g`: 대상이 그룹(Group)이다. 사용자는 u, 그 외는 o이다
+     - `agent-common`: 권한을 받을 그룹의 이름이다
+     - `--x`: 읽기(r)와 쓰기(w)는 주지 않고, 지나가기(x)만 준다
+   - `/home/agent-admin`: 적용할 폴더다. 안쪽 폴더에는 적용되지 않는다
+2. 전체 동작
+   - `agent-admin`의 홈에 "`agent-common` 그룹은 지나갈 수 있다"는 규칙을 하나 더한다. 이후 `agent-dev`가 `/home/agent-admin/agent-app/upload_files/a.txt`를 열면 리눅스는 경로의 폴더를 차례로 검사한다. 홈에서 이 규칙을 찾아 통과시키고, 안쪽 폴더는 각자의 권한으로 다시 검사한다. 홈의 목록을 보거나 파일을 만드는 것은 여전히 거부된다.
+
+**`install -d -o agent-admin -g agent-common -m 750 $AGENT_HOME`**
+
+1. 구성 요소별 상세 분석
+   - `-m 750` (--mode): 권한이다
+     - `7`: 소유자는 읽기(4) + 쓰기(2) + 들어가기(1)
+     - `5`: 그룹은 읽기(4) + 들어가기(1)
+     - `0`: 그 외는 없음
+   - `$AGENT_HOME`: 만들 폴더다
+2. 전체 동작
+   - `mkdir`, `chown`, `chmod`를 차례로 실행한 것과 같다. 앱의 최상위 폴더를 만들고, `agent-common` 그룹은 들어와 볼 수만 있게 한다. `bin`도 같은 방법으로 만들되 소유자는 `agent-dev`, 그룹은 `agent-core`이다.
+
+**`install -d -o agent-admin -g agent-common -m 2770 $AGENT_HOME/upload_files`**
+
+1. 구성 요소별 상세 분석
+   - `-m 2770` (--mode): 앞에 숫자가 하나 더 있다
+     - `2`: setgid(Set Group ID). 안에 만든 파일이 이 폴더의 그룹을 물려받는다
+     - `770`: 소유자와 그룹은 모두, 그 외는 없음
+2. 전체 동작
+   - 공유 폴더를 만든다. `agent-dev`가 만든 파일의 그룹이 `agent-dev`가 아니라 `agent-common`이 되어 다른 계정도 함께 쓸 수 있다. `api_keys`와 로그 폴더는 그룹만 `agent-core`로 바꾼 것이다.
+
+**`ACL=u::rwx,g::rwx,g:agent-common:rwx,m::rwx,o::---`**
+
+1. 구성 요소별 상세 분석
+   - `ACL=` (Access Control List): 같은 권한을 여러 번 쓰려고 만든 변수다
+   - `u::rwx` (User): 폴더의 소유자는 모두 가능하다. 가운데가 비어 있으면 소유자라는 뜻이다
+   - `g::rwx` (Group): 폴더의 소유 그룹은 모두 가능하다
+   - `g:agent-common:rwx` (Group): 이름을 지정한 그룹도 모두 가능하다
+   - `m::rwx` (Mask): 그룹과 ACL 항목에 줄 수 있는 권한의 최대치다
+   - `o::---` (Other): 그 외 사용자는 아무것도 할 수 없다
+2. 전체 동작
+   - 권한 규칙 다섯 개를 쉼표로 이어 변수에 저장만 한다. 실제 적용은 다음 명령이 한다.
+
+**`setfacl -m $ACL $AGENT_HOME/upload_files`**
+
+1. 구성 요소별 상세 분석
+   - `$ACL`: 위에서 저장한 규칙 다섯 개로 바뀐다
+   - `$AGENT_HOME/upload_files`: 적용할 폴더다
+2. 전체 동작
+   - 공유 폴더 자체에 규칙을 적용한다. 누가 이 폴더에 들어와 파일을 만들고 지울 수 있는지 정해진다.
+
+**`setfacl -d -m $ACL $AGENT_HOME/upload_files`**
+
+1. 구성 요소별 상세 분석
+   - `-d` (--default): 폴더 자체가 아니라, 앞으로 안에 만들 파일이 물려받을 기본 규칙을 설정한다
+2. 전체 동작
+   - 이후 폴더 안에 파일이 생길 때마다 이 규칙이 자동으로 붙는다. 만든 사람의 `umask`가 그룹의 쓰기를 빼는 값이어도 다른 계정이 수정할 수 있다. 마지막 세 줄은 같은 작업을 `agent-core` 그룹으로 `api_keys`와 로그 폴더에 하는 것이다.
+
+**홈의 ACL이 왜 필요한가?** 공유 폴더는 `agent-admin`의 홈 안에 있다. 파일을 열려면 경로에 있는 **모든 폴더를 지나갈 권한**이 있어야 한다.
+
+```text
+/home  →  /home/agent-admin  →  agent-app  →  upload_files  →  a.txt
+          여기서 막힌다
+```
+
+홈의 권한은 `drwxr-x---`(750)이고 그룹도 `agent-admin`이라, `agent-dev`와 `agent-test`는 "그 외 사용자"(`---`)로 취급된다. `upload_files`를 아무리 열어 두어도 홈에서 막혀 닿지 못한다. 건물 안 회의실을 열어 두어도 현관이 잠겨 있으면 들어갈 수 없는 것과 같다. 이 명령은 **현관을 지나갈 권한만** 준다.
+
+**왜 `chmod`가 아니라 ACL인가?** `chmod`는 소유자, 그룹 하나, 그 외 사용자에게만 권한을 줄 수 있다. 기존 권한은 그대로 두고 **다른 그룹을 하나 더** 추가하려면 ACL(접근 제어 목록)이 필요하다. `chmod o+x`로도 지나갈 수는 있지만, 그러면 서버의 모든 계정에 열린다.
+
+**폴더에서 `r`, `w`, `x`의 뜻은 파일과 다르다.** 읽기와 쓰기는 주지 않고 `x`만 준 이유다.
+
+| 권한 | 폴더에서의 뜻 | 여기서는 |
+|---|---|---|
+| `r` | 안에 무엇이 있는지 목록을 본다 | 주지 않음 |
+| `w` | 안에 파일을 만들거나 지운다 | 주지 않음 |
+| `x` | 안으로 지나간다 | **줌** |
+
+**적용한 결과**를 `agent-dev`로 확인하면 다음과 같다. `agent-test`도 같다.
+
+| 명령 | 적용 전 | 적용 후 |
+|---|---|---|
+| `cat /home/agent-admin/agent-app/upload_files/a.txt` | `Permission denied` | 읽을 수 있다 |
+| `ls /home/agent-admin` | `Permission denied` | `Permission denied` |
+| `touch /home/agent-admin/x` | `Permission denied` | `Permission denied` |
+
+설정은 `getfacl -p /home/agent-admin`으로 볼 수 있고, `group:agent-common:--x` 줄이 추가된 항목이다. 없애려면 `setfacl -x g:agent-common /home/agent-admin`을 실행한다.
+
+**주의:** 지나갈 수 있으면, 목록은 못 봐도 **이름을 아는 파일**은 그 파일의 권한에 따라 열 수 있다. 예를 들어 누구나 읽을 수 있는(`644`) `.bashrc`는 `agent-dev`도 읽을 수 있다. 그래서 홈에 비밀 파일을 둔다면 `600`으로 만들어야 한다. `.ssh`를 `700`으로 만드는 것도 같은 이유다.
 
 </details>
 
@@ -622,6 +1183,41 @@ setfacl -d -m $ACL $AGENT_HOME/api_keys /var/log/agent-app
 ls -ld $AGENT_HOME $AGENT_HOME/* /var/log/agent-app
 getfacl -p $AGENT_HOME/api_keys
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`ls -ld $AGENT_HOME $AGENT_HOME/* /var/log/agent-app`**
+
+1. 구성 요소별 상세 분석
+   - `-l` (Long): 권한, 소유자, 그룹까지 자세히 보여 준다
+   - `-d` (--directory): 폴더 안이 아니라 폴더 자체의 정보를 보여 준다
+   - `$AGENT_HOME/*`: `$AGENT_HOME` 안의 모든 항목이다. 셸이 실제 이름들로 바꿔 준다
+2. 전체 동작
+   - 설정한 폴더들의 권한, 소유자, 그룹을 한 줄씩 보여 준다.
+
+**`getfacl -p $AGENT_HOME/api_keys`**
+
+1. 구성 요소별 상세 분석
+   - `getfacl` (Get File Access Control Lists): ACL의 내용을 보여 준다
+   - `-p` (--absolute-names): 경로 맨 앞의 `/`를 빼지 않고 출력한다
+   - `$AGENT_HOME/api_keys`: 확인할 폴더다
+2. 전체 동작
+   - `ls`에는 `+`로만 표시되는 ACL 규칙을 모두 펼쳐 보여 준다.
+
+**`drwxrws---+` 읽는 법**
+
+| 글자 | 뜻 |
+|---|---|
+| `d` | 폴더 |
+| `rwx` | 소유자: 읽기, 쓰기, 들어가기 |
+| `rws` | 그룹: 읽기, 쓰기, 들어가기. `s`는 setgid로, 안에 만든 파일이 이 폴더의 그룹을 물려받는다 |
+| `---` | 그 외 사용자: 아무것도 할 수 없다 |
+| `+` | ACL이 더 설정되어 있다 |
+
+**`getfacl` 결과 읽는 법:** `default:`로 시작하지 않는 줄은 **이 폴더**의 권한이고, `default:` 줄은 **앞으로 안에 만들 파일**이 물려받을 권한이다. `mask`는 그룹과 ACL에 줄 수 있는 권한의 최대치이고, `flags: -s-`는 setgid가 켜져 있다는 뜻이다.
+
+</details>
 
 **결과**
 
@@ -650,8 +1246,6 @@ default:mask::rwx
 default:other::---
 ```
 
-`drwxrws---`의 `s`는 setgid, 끝의 `+`는 ACL이 있다는 표시다.
-
 계정을 바꿔 가며 실제로 접근해 본다.
 
 ```bash
@@ -663,6 +1257,47 @@ su - agent-test -c "ls /var/log/agent-app"
 su - agent-test -c "touch /var/log/agent-app/t"
 rm $AGENT_HOME/upload_files/a.txt
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`su - agent-dev -c "echo hello > $AGENT_HOME/upload_files/a.txt"`**
+
+1. 구성 요소별 상세 분석
+   - `su` (Substitute User): 다른 계정으로 바꾼다
+   - `-` (--login): 그 계정으로 새로 로그인한 것처럼 환경을 준비한다. 그래야 `/etc/profile.d/`의 환경 변수가 적용된다
+   - `agent-dev`: 바꿀 계정이다
+   - `-c "..."` (--command): 이 명령만 실행하고 돌아온다
+2. 전체 동작
+   - `agent-dev`가 공유 폴더에 파일을 만들 수 있는지 본다. 성공하면 아무것도 출력되지 않는다.
+
+**`su - agent-test -c "echo world >> ...a.txt && cat ...a.txt"`**
+
+1. 구성 요소별 상세 분석
+   - `>>`: 기존 내용을 두고 파일 끝에 추가한다
+2. 전체 동작
+   - `agent-test`가 **다른 계정이 만든 파일**을 고칠 수 있는지 본다. `hello`와 `world`가 모두 나오면 성공이다.
+
+**`su - agent-dev -c "touch .../api_keys/t /var/log/agent-app/t && echo dev-write-OK; rm ..."`**
+
+1. 구성 요소별 상세 분석
+   - `touch` (만지다): 파일의 수정 시각을 바꾼다. 파일이 없으면 빈 파일을 만든다
+2. 전체 동작
+   - `agent-dev`가 키와 로그 폴더에 쓸 수 있는지 보고 흔적을 지운다.
+
+**`su - agent-test -c "ls $AGENT_HOME/api_keys"`**
+
+- 전체 동작: `agent-test`가 키 폴더를 볼 수 없는지 확인한다. 다음 두 줄도 로그 폴더의 목록 보기와 파일 만들기를 시험한다. 세 줄 모두 `Permission denied`가 나와야 정상이다.
+
+**`rm $AGENT_HOME/upload_files/a.txt`**
+
+- 전체 동작: 공유 폴더에 만든 시험용 파일을 정리한다.
+
+**왜 계정을 바꿔서 시험하는가?** root는 대부분의 권한 검사를 받지 않는다. root로 시험하면 모두 성공하므로 설정이 맞는지 알 수 없다.
+
+**왜 실패하는 명령도 실행하는가?** 허용할 계정이 되는 것만 보면 모두에게 열려 있어도 알아채지 못한다. `agent-test`의 명령 세 개는 `Permission denied`가 나와야 정상이다.
+
+</details>
 
 ```text
 $ su - agent-dev -c "echo hello > ...a.txt"                   (출력 없음 = 성공)
@@ -716,6 +1351,30 @@ EOF
 chmod 644 /etc/profile.d/agent-app.sh
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`cat > /etc/profile.d/agent-app.sh <<'EOF' ... EOF`**
+
+1. 구성 요소별 상세 분석
+   - `/etc/profile.d/` (Profile Directory): 로그인할 때 자동으로 읽는 설정을 모아 두는 폴더다
+2. 전체 동작
+   - 변수 5개를 정하는 파일을 만든다. 만든 순간이 아니라 **다음에 로그인할 때** 이 파일이 실행되어 변수가 생긴다. 모든 계정이 읽는 위치라 세 계정에 같은 값이 적용된다.
+
+**`chmod 644 /etc/profile.d/agent-app.sh`**
+
+- 전체 동작: 모든 계정이 로그인할 때 읽을 수 있고, 고치는 것은 root만 할 수 있게 한다.
+
+| 변수 | 뜻 |
+|---|---|
+| `AGENT_HOME` | 앱이 설치된 폴더 |
+| `AGENT_PORT` | 앱이 접속을 받는 포트 |
+| `AGENT_UPLOAD_DIR` | 공유 폴더(directory) |
+| `AGENT_KEY_PATH` | 키 파일의 경로. 앱을 실행할 때는 폴더 경로로 바꿔 넘긴다(1.4) |
+| `AGENT_LOG_DIR` | 로그 폴더 |
+
+</details>
+
 `/etc/profile.d/`의 `.sh` 파일은 로그인할 때 자동으로 읽히므로 모든 계정에 같은 값이 적용된다. `export`가 있어야 셸에서 실행한 프로그램에도 값이 전달된다. 경로와 포트를 코드 밖에 두면 프로그램을 고치지 않고 환경에 맞게 바꿀 수 있다.
 
 **설정 명령 – 키 파일**
@@ -731,11 +1390,45 @@ chown -h agent-admin:agent-core $AGENT_HOME/api_keys/secret.key
 <details>
 <summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
 
-| 명령 | 이유 |
-|---|---|
-| `chmod 660` | 소유자와 `agent-core` 그룹만 읽고 쓸 수 있게 한다 |
-| `ln -sfn` | 제공 앱이 `secret.key`라는 이름으로 파일을 찾으므로 과제가 지정한 파일에 링크를 연결한다(1.4) |
-| `chown -h` | 링크가 가리키는 파일이 아니라 링크 자체의 소유자를 바꾼다 |
+**`echo 'agent_api_key_test' > $AGENT_HOME/api_keys/t_secret.key`**
+
+1. 구성 요소별 상세 분석
+   - `t_secret.key`: 과제가 정한 키 파일의 이름이다
+2. 전체 동작
+   - 키 한 줄이 담긴 파일을 만든다. root로 실행했으므로 이 시점의 소유자는 root이다.
+
+**`chown agent-admin:agent-core $AGENT_HOME/api_keys/t_secret.key`**
+
+1. 구성 요소별 상세 분석
+   - `chown` (Change Owner): 소유자를 바꾼다
+   - `agent-admin:agent-core`: `소유자:그룹`이다
+2. 전체 동작
+   - 파일을 앱 실행 계정인 `agent-admin`과 `agent-core` 그룹에 넘긴다.
+
+**`chmod 660 $AGENT_HOME/api_keys/t_secret.key`**
+
+1. 구성 요소별 상세 분석
+   - `660`: 소유자와 그룹은 읽기(4) + 쓰기(2), 그 외는 없음(0)이다
+2. 전체 동작
+   - 키를 `agent-admin`과 `agent-core` 그룹만 읽고 쓸 수 있게 한다.
+
+**`ln -sfn t_secret.key $AGENT_HOME/api_keys/secret.key`**
+
+1. 구성 요소별 상세 분석
+   - `ln` (Link): 파일을 가리키는 링크를 만든다
+   - `-s` (--symbolic): 원본의 이름을 가리키는 바로가기를 만든다
+   - `-f` (--force): 같은 이름이 이미 있으면 바꾼다
+   - `-n` (--no-dereference): 기존 링크가 폴더를 가리켜도 그 안이 아니라 링크 자체를 바꾼다
+   - `.../secret.key`: 만들 링크다
+2. 전체 동작
+   - 앱이 `secret.key`를 열면 리눅스가 `t_secret.key`로 안내한다. 과제가 정한 파일 이름과 앱이 찾는 이름이 달라서 필요하다(1.4).
+
+**`chown -h agent-admin:agent-core $AGENT_HOME/api_keys/secret.key`**
+
+1. 구성 요소별 상세 분석
+   - `-h` (--no-dereference): 링크가 가리키는 원본이 아니라 링크 자체에 적용한다
+2. 전체 동작
+   - 링크의 소유자를 원본과 같게 맞춘다. `-h`가 없으면 이미 바꾼 원본이 다시 바뀌고 링크는 root 소유로 남는다.
 
 </details>
 
@@ -748,7 +1441,36 @@ su - agent-admin -c 'cat $AGENT_KEY_PATH; wc -l < $AGENT_KEY_PATH'
 su - agent-test -c 'cat $AGENT_KEY_PATH'
 ```
 
-`su -`의 `-`가 있어야 로그인 셸이 되어 환경 변수가 적용된다.
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`su - agent-admin -c 'env | grep ^AGENT_'`**
+
+1. 구성 요소별 상세 분석
+   - `env` (Environment): 모든 환경 변수를 출력한다
+2. 전체 동작
+   - 환경 변수 중 `AGENT_`로 시작하는(`^`) 것만 골라, `agent-admin`이 로그인했을 때 변수 5개가 실제로 적용되는지 확인한다.
+
+**`ls -l $AGENT_HOME/api_keys`**
+
+- 전체 동작: 키 파일의 권한과 링크를 확인한다. `secret.key -> t_secret.key`는 앞이 뒤를 가리키는 링크라는 뜻이다.
+
+**`su - agent-admin -c 'cat $AGENT_KEY_PATH; wc -l < $AGENT_KEY_PATH'`**
+
+1. 구성 요소별 상세 분석
+   - `wc` (Word Count): 줄, 단어, 글자 수를 센다
+   - `-l` (--lines): 줄 수만 센다
+   - `<`: 파일의 내용을 입력으로 넘긴다. 그래서 파일 이름 없이 숫자만 나온다
+2. 전체 동작
+   - 키의 내용과 줄 수를 확인한다. 내용이 맞고 `1`이 나와야 한다.
+
+**`su - agent-test -c 'cat $AGENT_KEY_PATH'`**
+
+- 전체 동작: 권한 없는 계정이 키를 읽지 못하는지 확인한다. `Permission denied`가 나와야 정상이다.
+
+**작은따옴표를 쓰는 이유:** 작은따옴표 안의 `$AGENT_KEY_PATH`는 root의 셸이 건드리지 않고 그대로 넘겨, 바꾼 계정의 셸이 값으로 바꾼다. 그래서 **그 계정에 변수가 적용됐는지**까지 확인된다. 큰따옴표를 쓰면 root의 셸이 먼저 바꾸는데, root에는 이 변수가 없어 빈 값이 된다.
+
+</details>
 
 **결과**
 
@@ -795,14 +1517,29 @@ runuser -l agent-admin -c '
 <details>
 <summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
 
-| 부분 | 이유 |
-|---|---|
-| `install -o -g -m` | 이미지에 보관한 앱을 실제 위치로 복사하면서 소유자와 권한을 지정한다 |
-| `runuser -l agent-admin` | root에서 일반 계정으로 바꿔 실행한다. `-l`은 로그인 셸로 실행해 2.5의 환경 변수를 적용한다 |
-| `exec` | 셸을 앱 프로세스로 바꿔 중간에 셸이 남지 않게 한다 |
-| `env --default-signal=INT,QUIT` | 백그라운드로 실행해도 Ctrl+C 신호(SIGINT)로 종료할 수 있게 한다(7절) |
-| `AGENT_KEY_PATH=...` | 이 앱에만 키 디렉토리 경로를 넘긴다(1.4) |
-| `> /tmp/app.log 2>&1 &` | 출력을 파일에 저장하고 백그라운드로 실행한다. `start.sh`로 실행하면 파일 대신 `docker logs`로 본다 |
+**`install -o agent-admin -g agent-core -m 750 /opt/agent-src/app/agent-app-linux-x86 $AGENT_HOME/`**
+
+1. 구성 요소별 상세 분석
+   - `/opt/agent-src/app/...`: 복사할 원본이다
+   - `$AGENT_HOME/`: 복사할 위치다
+2. 전체 동작
+   - 이미지에 보관한 앱을 실제 실행할 위치로 복사하고, 실행할 수 있는 권한을 준다.
+
+**`runuser -l agent-admin -c '...' > /tmp/app.log 2>&1 &`**
+
+1. 구성 요소별 상세 분석
+   - `runuser` (Run as User): root가 다른 계정으로 명령을 실행한다
+   - `-l` (--login): 로그인한 것처럼 실행해 2.5의 환경 변수를 적용한다
+   - `-c '...'` (--command): 실행할 명령이다
+     - `cd "$AGENT_HOME" &&`: 앱 폴더로 이동하고, 성공하면 다음을 실행한다
+     - `exec`: Execute. 셸을 그 명령으로 바꿔, 중간에 셸이 남지 않게 한다
+     - `env --default-signal=INT,QUIT`: 백그라운드에서 무시되던 종료 신호를 다시 받게 한다(7절)
+     - `AGENT_KEY_PATH="..."`: 이 앱에만 키 폴더의 경로를 넘긴다(1.4)
+     - `".../agent-app-linux-x86"`: 실행할 앱이다
+   - `2>&1`: 오류 출력(2)도 일반 출력(1)과 같은 곳으로 보낸다
+   - `&`: 백그라운드로 실행해 터미널을 계속 쓸 수 있게 한다
+2. 전체 동작
+   - root가 `agent-admin`으로 바꿔 앱 폴더로 이동한 뒤, 신호와 키 경로를 준비해 앱을 실행한다. 앱의 출력은 모두 `/tmp/app.log`에 쌓인다. `start.sh`로 실행했다면 파일 대신 `docker logs`로 본다.
 
 </details>
 
@@ -813,6 +1550,37 @@ head -n 14 /tmp/app.log
 ss -tulnp | grep 15034
 ps -o user:12,pid,ppid,args -C agent-app-linux-x86
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`head -n 14 /tmp/app.log`**
+
+1. 구성 요소별 상세 분석
+   - `head` (머리): 파일의 앞부분을 보여 준다
+   - `-n 14` (--lines): 14줄만 보여 준다
+2. 전체 동작
+   - 앱 출력의 처음, 즉 부트 5단계와 `Agent READY`를 확인한다.
+
+**`ss -tulnp | grep 15034`**
+
+- 전체 동작: 앱이 실제로 포트를 열고 접속을 기다리는지 확인한다.
+
+**`ps -o user:12,pid,ppid,args -C agent-app-linux-x86`**
+
+1. 구성 요소별 상세 분석
+   - `-C agent-app-linux-x86` (Command): 이 이름의 프로세스만 찾는다
+2. 전체 동작
+   - 앱을 누가 실행하고 있는지, 두 프로세스가 부모와 자식인지 확인한다.
+
+**결과 읽는 법**
+
+- `0.0.0.0:15034`는 모든 주소에서 접속을 받는다는 뜻이다. `127.0.0.1:15034`라면 컨테이너 안에서만 접속된다.
+- `ps`의 두 번째 줄 PPID가 첫 번째 줄의 PID(339)와 같다. 첫 번째가 부모, 두 번째가 자식이다.
+- `user:12`로 너비를 정한 이유는, 계정 이름이 기본 너비인 8자보다 길면 `agent-a+`처럼 잘리기 때문이다.
+- sshd와 달리 `ss` 결과에 프로세스 이름이 없다. 컨테이너의 root는 권한이 제한되어 다른 계정의 프로세스가 연 포트까지는 알아내지 못한다. 그래서 `ps`로 따로 확인한다.
+
+</details>
 
 **결과**
 
@@ -886,11 +1654,46 @@ visudo -cf /etc/sudoers.d/agent-monitor
 <details>
 <summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
 
-| 명령 | 이유 |
+**`install -o agent-dev -g agent-core -m 750 /opt/agent-src/bin/*.sh $AGENT_HOME/bin/`**
+
+1. 구성 요소별 상세 분석
+   - `*.sh`: `.sh`로 끝나는 모든 파일이다. 스크립트 3개가 해당한다
+2. 전체 동작
+   - 스크립트 3개를 운영 위치로 복사한다. `agent-dev`는 고칠 수 있고, `agent-admin`은 그룹 권한으로 실행만 한다.
+
+**`echo '%agent-core ALL=(root) NOPASSWD: /usr/sbin/ufw status' > /etc/sudoers.d/agent-monitor`**
+
+1. 구성 요소별 상세 분석
+   - `echo '...' > 파일`: 규칙 한 줄을 파일에 저장한다
+   - `/etc/sudoers.d/`: sudo를 쓸 사람(sudoers)의 규칙을 나눠 두는 폴더다
+2. 전체 동작
+   - `agent-core` 그룹이 방화벽 상태 조회 **하나만** root 권한으로, 비밀번호 없이 실행할 수 있게 한다. 방화벽 조회에는 root 권한이 필요한데, cron은 비밀번호를 입력할 수 없기 때문이다.
+
+**`chmod 440 /etc/sudoers.d/agent-monitor`**
+
+1. 구성 요소별 상세 분석
+   - `440`: 소유자와 그룹은 읽기만, 그 외는 없음이다
+2. 전체 동작
+   - 권한을 정하는 중요한 파일이므로 실수로 고치지 못하게 한다.
+
+**`visudo -cf /etc/sudoers.d/agent-monitor`**
+
+1. 구성 요소별 상세 분석
+   - `visudo` (Vi + Sudo): sudo 설정을 안전하게 편집하거나 검사한다. vi는 편집기 이름이다
+   - `-c` (--check): 편집하지 않고 문법만 검사한다
+   - `-f 파일` (--file): 검사할 파일이다
+2. 전체 동작
+   - 규칙의 문법을 검사해 `parsed OK`가 나오는지 본다. 잘못된 파일이 있으면 sudo 전체를 못 쓰게 될 수 있다.
+
+**sudo 규칙 읽는 법:** `%agent-core ALL=(root) NOPASSWD: /usr/sbin/ufw status`
+
+| 부분 | 뜻 |
 |---|---|
-| `install ... *.sh` | `monitor.sh`와 보너스 스크립트 2개를 지정한 소유자와 권한으로 설치한다 |
-| `echo '%agent-core ...'` | 방화벽 상태 조회에는 root 권한이 필요하다. `agent-core`에 `ufw status` **한 명령만** 비밀번호 없이 허용한다 |
-| `visudo -cf` | sudo 설정의 문법을 검사한다. 잘못된 파일은 sudo 전체를 못 쓰게 만들 수 있다 |
+| `%agent-core` | 누가. `%`는 그룹이라는 표시다 |
+| `ALL=` | 어느 서버에서. 모든 서버 |
+| `(root)` | 누구의 권한으로. root |
+| `NOPASSWD:` | 비밀번호를 묻지 않는다(no password). cron은 비밀번호를 입력할 수 없어 필요하다 |
+| `/usr/sbin/ufw status` | 어떤 명령을. 전체 경로와 인자까지 같아야 하므로 `ufw disable`은 거부된다 |
 
 </details>
 
@@ -901,6 +1704,29 @@ ls -l $AGENT_HOME/bin
 su - agent-test -c '$AGENT_HOME/bin/monitor.sh'
 su - agent-dev -c 'sudo -n /usr/sbin/ufw disable'
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`ls -l $AGENT_HOME/bin`**
+
+- 전체 동작: 스크립트의 권한이 750이고 소유자와 그룹이 맞는지 확인한다.
+
+**`su - agent-test -c '$AGENT_HOME/bin/monitor.sh'`**
+
+- 전체 동작: 허용하지 않은 계정이 실행하지 못하는지 본다. `Permission denied`가 정상이다.
+
+**`su - agent-dev -c 'sudo -n /usr/sbin/ufw disable'`**
+
+1. 구성 요소별 상세 분석
+   - `sudo` (Substitute User, Do): 다른 계정(기본은 root)의 권한으로 명령을 실행한다
+   - `-n` (--non-interactive): 비밀번호를 묻지 않는다. 필요하면 기다리지 않고 바로 실패한다
+2. 전체 동작
+   - 허용하지 않은 명령인 방화벽 끄기를 시도한다. 허용한 것은 `ufw status`뿐이므로 거부되어야 한다. 거부되므로 방화벽은 꺼지지 않는다.
+
+`sudo: a password is required`는 "비밀번호 없이 허용한 명령이 아니다"라는 뜻이다. 허용한 것은 `ufw status` 하나뿐이다.
+
+</details>
 
 **결과**
 
@@ -953,6 +1779,19 @@ sudo: a password is required
 su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo exit=$?'
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo exit=$?'`**
+
+1. 구성 요소별 상세 분석
+   - `$AGENT_HOME/bin/monitor.sh`: 실행할 관제 스크립트다
+   - `$?`: 바로 앞 명령의 종료 코드로 바뀐다. 0은 성공, 0이 아니면 실패다
+2. 전체 동작
+   - cron에서 실행할 계정과 같은 `agent-admin`으로 관제를 한 번 실행하고, 화면에 나오지 않는 종료 코드를 출력한다. 작은따옴표로 감싸야 `$?`를 `agent-admin`의 셸이 처리한다.
+
+</details>
+
 ```text
 ====== SYSTEM MONITOR RESULT ======
 
@@ -978,6 +1817,19 @@ exit=0
 su - agent-admin -c 'CPU_LIMIT=0 MEM_LIMIT=0 DISK_LIMIT=0 $AGENT_HOME/bin/monitor.sh | grep WARNING; echo exit=${PIPESTATUS[0]}'
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`su - agent-admin -c 'CPU_LIMIT=0 MEM_LIMIT=0 DISK_LIMIT=0 $AGENT_HOME/bin/monitor.sh | grep WARNING; echo exit=${PIPESTATUS[0]}'`**
+
+1. 구성 요소별 상세 분석
+   - `이름=값 명령`: 명령 앞에 적은 변수는 그 명령을 실행할 때만 적용된다
+   - `${PIPESTATUS[0]}` (Pipe Status): 파이프로 이은 명령 중 첫 번째의 종료 코드다
+2. 전체 동작
+   - 경고 기준을 이번 실행에서만 0%로 낮춰 세 경고가 모두 나오게 하고, 경고 줄만 보여 준다. `$?`를 쓰면 마지막 명령인 `grep`의 종료 코드가 나오므로 `PIPESTATUS`로 `monitor.sh`의 것을 본다.
+
+</details>
+
 ```text
 [WARNING] CPU threshold exceeded (4.0% > 0%)
 [WARNING] MEM threshold exceeded (6.2% > 0%)
@@ -1000,6 +1852,26 @@ su - agent-admin -c '$AGENT_HOME/bin/monitor.sh > /tmp/fw.txt; echo exit=$?; gre
 ufw --force enable
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`ufw disable`**
+
+1. 구성 요소별 상세 분석
+   - `disable`: 방화벽을 끈다. 등록한 규칙은 남는다
+2. 전체 동작
+   - 방화벽이 꺼진 상황을 만든다.
+
+**`su - agent-admin -c '$AGENT_HOME/bin/monitor.sh > /tmp/fw.txt; echo exit=$?; grep firewall /tmp/fw.txt'`**
+
+- 전체 동작: 결과를 파일에 저장하고, 종료 코드를 출력한 뒤, 방화벽 점검 줄만 보여 준다. 파이프를 쓰지 않았으므로 `$?`로 바로 확인할 수 있다.
+
+**`ufw --force enable`**
+
+- 전체 동작: 방화벽을 다시 켠다. 규칙이 남아 있어 다시 등록할 필요가 없다.
+
+</details>
+
 ```text
 exit=0
 Checking firewall... [WARNING] firewall is not active
@@ -1010,6 +1882,18 @@ Checking firewall... [WARNING] firewall is not active
 ```bash
 su - agent-admin -c 'AGENT_PORT=15999 $AGENT_HOME/bin/monitor.sh; echo exit=$?'
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`su - agent-admin -c 'AGENT_PORT=15999 $AGENT_HOME/bin/monitor.sh; echo exit=$?'`**
+
+1. 구성 요소별 상세 분석
+   - `AGENT_PORT=15999`: 이번 실행에서만 점검할 포트를 바꾼다
+2. 전체 동작
+   - 앱을 끄지 않고 포트 점검이 실패하는 상황을 만든다. 치명적 이상이므로 `exit=1`이 나와야 한다.
+
+</details>
 
 ```text
 Checking process 'agent-app-linux-x86'... [OK] (PID: 341)
@@ -1051,6 +1935,19 @@ pkill -INT -n -x agent-app-linux; sleep 3
 su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo exit=$?'
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`pkill -INT -n -x agent-app-linux; sleep 3`**
+
+- 전체 동작: 앱을 종료하고 3초 기다린다.
+
+**`su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo exit=$?'`**
+
+- 전체 동작: 앱이 없는 상태에서 점검한다. `exit=1`이 나와야 한다. 앱을 다시 켜려면 `/opt/agent-src/server/4_app.sh`를 실행한다.
+
+</details>
+
 ```text
 Checking process 'agent-app-linux-x86'... [FAIL]
 [2026-12-14 12:57:23] [ERROR] process 'agent-app-linux-x86' is not running
@@ -1090,6 +1987,33 @@ EOF
 chmod 644 /etc/cron.d/agent-logrotate
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`install -o root -g root -m 644 /opt/agent-src/server/logrotate-agent-app.conf /etc/logrotate.d/agent-app`**
+
+1. 구성 요소별 상세 분석
+   - `/etc/logrotate.d/` (Directory): 프로그램별 logrotate 설정을 모아 두는 폴더다. 끝의 `.d`는 폴더를 뜻하는 관례다
+2. 전체 동작
+   - 설정 파일을 복사하면서 root만 고칠 수 있게 한다. 다른 사용자가 고칠 수 있는 설정은 logrotate가 무시하기 때문이다.
+
+**`cat > /etc/cron.d/agent-logrotate <<'EOF' ... EOF`**
+
+1. 구성 요소별 상세 분석
+   - `/etc/cron.d/` (Cron Directory): 시스템 작업의 예약을 파일로 두는 폴더다. 개인 crontab과 달리 실행할 계정을 함께 적는다
+   - `*/5 * * * *`: 5분마다 실행한다. 읽는 법은 2.10에 있다
+   - `root`: 실행할 계정이다
+   - `logrotate` (Log Rotate): 커진 로그를 나눠 보관하고 오래된 것을 지운다
+   - `2>>파일`: 오류 출력(2)을 파일 끝에 추가한다
+2. 전체 동작
+   - cron에게 "5분마다 이 설정으로 logrotate를 실행하라"고 예약한다. logrotate는 스스로 실행되지 않고, 기본 예약은 하루 한 번이라 로그가 급증하면 늦기 때문이다. logrotate는 실행될 때마다 로그 크기를 확인하고, 10MB가 안 되면 아무것도 하지 않는다.
+
+**`chmod 644 /etc/cron.d/agent-logrotate`**
+
+- 전체 동작: 예약 파일도 root만 고칠 수 있게 한다.
+
+</details>
+
 설치하는 [logrotate-agent-app.conf](server/logrotate-agent-app.conf)의 핵심은 다음과 같다.
 
 ```text
@@ -1110,16 +2034,20 @@ chmod 644 /etc/cron.d/agent-logrotate
 <details>
 <summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
 
-| 부분 | 이유 |
-|---|---|
-| `size 10M` | 파일이 10MB에 이르면 회전한다. 날짜와 관계없이 크기로만 판단한다 |
-| `rotate 9` | 회전된 파일을 9개 남긴다. 현재 파일을 더해 **최대 10개**다 |
-| `create 0660 ...` | 이름을 바꾼 뒤 같은 소유자와 권한으로 새 파일을 만든다 |
-| `su agent-admin agent-core` | root 대신 이 계정의 권한으로 처리한다. 로그 폴더에 그룹 쓰기 권한이 있어 이 설정이 필요하다 |
-| `dateext`, `dateformat`, `extension` | 이름을 `monitor.<날짜-시각>.log`로 만든다. 언제 회전했는지 알 수 있고 보존 정책의 `*.log` 대상에도 포함된다 |
-| `missingok`, `notifempty` | 파일이 없거나 비어 있으면 오류 없이 넘어간다 |
-| `nocompress` | 회전된 로그도 `report.sh`가 읽을 수 있게 둔다. 압축은 보존 정책이 한다 |
-| `*/5 * * * * root` | logrotate는 스스로 실행되지 않으므로 cron이 **5분마다** 실행한다. 기본 예약은 하루 한 번이라 급증에 늦다 |
+1. 구성 요소별 상세 분석
+   - `/var/log/agent-app/monitor.log { ... }`: 괄호 안의 규칙을 적용할 로그다
+   - `su agent-admin agent-core` (Substitute User): root 대신 이 계정과 그룹의 권한으로 처리한다. 로그 폴더에 그룹 쓰기 권한이 있어 이 설정이 필요하다
+   - `size 10M`: 파일이 10MB에 이르면 회전한다. 날짜와 관계없이 크기로만 판단한다
+   - `rotate 9`: 회전된 파일을 9개 남긴다. 현재 파일을 더해 **최대 10개**다
+   - `missingok` (Missing OK): 로그가 없어도 오류로 처리하지 않는다
+   - `notifempty` (Not If Empty): 비어 있으면 회전하지 않는다
+   - `nocompress` (No Compress): 압축하지 않는다. 회전된 로그도 `report.sh`가 읽어야 하며, 압축은 보존 정책이 한다
+   - `dateext` (Date Extension): 회전된 파일의 이름에 번호 대신 날짜를 붙인다
+   - `dateformat .%Y%m%d-%H%M%S`: 붙일 날짜의 모양이다. 연월일-시분초 순서다
+   - `extension .log`: 날짜 뒤에 `.log`를 남긴다. 보존 정책의 `*.log` 대상에도 포함된다
+   - `create 0660 agent-admin agent-core`: 이름을 바꾼 뒤 이 권한, 소유자, 그룹으로 새 파일을 만든다
+2. 전체 동작
+   - logrotate가 실행될 때마다 로그의 크기를 본다. 10MB 이상이면 `monitor.log`를 `monitor.<날짜-시각>.log`로 바꾸고 빈 `monitor.log`를 만든다. 회전된 파일이 9개를 넘으면 가장 오래된 것부터 지운다.
 
 </details>
 
@@ -1134,6 +2062,19 @@ chmod 644 /etc/cron.d/agent-logrotate
 ```bash
 tail -n 3 /var/log/agent-app/monitor.log
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`tail -n 3 /var/log/agent-app/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `tail` (꼬리): 파일의 끝부분을 보여 준다
+   - `-n 3` (--lines): 마지막 3줄만 보여 준다
+2. 전체 동작
+   - 새 기록은 파일 끝에 붙으므로 가장 최근 기록 3개를 확인한다.
+
+</details>
 
 ```text
 [2026-12-14 12:54:46] PID:341 CPU:7.2% MEM:6.2% DISK_USED:1%
@@ -1178,6 +2119,21 @@ $ cat /tmp/b.log            (>> 로 기록)
 logrotate -d /etc/logrotate.d/agent-app 2>&1 | grep -E 'rotating pattern|error|does not need'
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`logrotate -d /etc/logrotate.d/agent-app 2>&1 | grep -E 'rotating pattern|error|does not need'`**
+
+1. 구성 요소별 상세 분석
+   - `-d` (--debug): 무엇을 할지 출력만 하고 로그를 건드리지 않는다
+   - `/etc/logrotate.d/agent-app`: 읽을 설정 파일이다
+2. 전체 동작
+   - 설정을 읽어 처리 계획을 출력하고, 필요한 줄만 남긴다. `error`도 조건에 넣어 설정 오류가 있으면 보이게 했다. `logrotate -d`의 내용은 오류 출력으로 나오므로 `2>&1`로 합쳐야 `grep`이 고를 수 있다.
+
+**결과 읽는 법:** `10485760 bytes (9 rotations)`는 10MB(10 × 1024 × 1024바이트)에서 회전하고 9개를 보관한다는 뜻이다. `does not need rotating`은 아직 10MB가 안 되어 회전할 필요가 없다는 뜻이다.
+
+</details>
+
 ```text
 rotating pattern: /var/log/agent-app/monitor.log  10485760 bytes (9 rotations)
   log does not need rotating (log size is below the 'size' threshold)
@@ -1200,7 +2156,60 @@ ls /tmp/rot | wc -l
 rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
 ```
 
-`-s`는 시험용 상태 파일을 따로 써서 실제 회전 기록과 섞이지 않게 한다.
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`install -d -o agent-admin -g agent-core -m 2770 /tmp/rot`**
+
+- 전체 동작: 실제 로그 폴더와 소유자, 그룹, 기본 권한이 같은 시험용 폴더를 만든다.
+
+**`sed 's#/var/log/agent-app#/tmp/rot#' /etc/logrotate.d/agent-app > /tmp/rot.conf`**
+
+1. 구성 요소별 상세 분석
+   - `sed` (Stream Editor): 흘러가는 글을 규칙대로 바꾼다
+   - `'s#A#B#'` (Substitute): 줄마다 A를 B로 바꾼다. 보통 `s/A/B/`로 쓰지만 경로에 `/`가 있어 `#`으로 구분했다
+2. 전체 동작
+   - 실제 설정에서 로그 경로만 시험용 폴더로 바꾼 사본을 만든다. 원본은 그대로다.
+
+**`truncate -s 10M /tmp/rot/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `truncate` (잘라 내다): 파일을 지정한 크기로 맞춘다. 파일이 없으면 만든다
+   - `-s 10M` (--size): 크기다. 10MB이다
+2. 전체 동작
+   - 내용을 10MB나 쓰지 않고도 10MB 파일을 바로 만든다.
+
+**`chown agent-admin:agent-core /tmp/rot/monitor.log`**
+
+- 전체 동작: root가 만든 시험용 파일의 소유자를 실제 로그와 같게 바꾼다.
+
+**`logrotate -s /tmp/rot.state /tmp/rot.conf`**
+
+1. 구성 요소별 상세 분석
+   - `-s` (--state): 마지막 회전 시각을 적어 두는 상태 파일이다
+2. 전체 동작
+   - 시험용 설정대로 실제로 회전한다. 상태 파일을 따로 써서 진짜 회전 기록과 섞이지 않게 한다.
+
+**`ls -l /tmp/rot`**
+
+- 전체 동작: 회전된 파일과 새 `monitor.log`가 생겼는지 확인한다.
+
+**`for i in $(seq 12); do truncate ...; sleep 1; logrotate ...; done`**
+
+1. 구성 요소별 상세 분석
+   - `seq` (Sequence): 연속된 숫자를 출력한다. `seq 12`는 1부터 12까지다
+2. 전체 동작
+   - "10MB로 키우기 → 1초 쉬기 → 회전"을 12번 반복한다. 파일 이름에 초까지 들어가므로, 1초 쉬지 않으면 이름이 겹친다.
+
+**`ls /tmp/rot | wc -l`**
+
+- 전체 동작: 파일 목록의 줄 수, 즉 파일 개수를 센다. 13번 회전했으므로 제한이 없다면 14개지만, 오래된 4개가 삭제되어 10이 나와야 한다.
+
+**`rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state`**
+
+- 전체 동작: 시험용 폴더와 파일을 지운다.
+
+</details>
 
 **결과**
 
@@ -1278,15 +2287,33 @@ cron
 <details>
 <summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
 
-| 부분 | 이유 |
-|---|---|
-| `crontab -u agent-admin -` | 이어지는 내용으로 `agent-admin`의 crontab **전체를 교체**한다 |
-| `AGENT_HOME=...` 등 | cron은 로그인 셸이 아니어서 2.5의 환경 변수를 읽지 않으므로 따로 적는다 |
-| `* * * * *` | 분, 시, 일, 월, 요일 순서이며 `*`는 "매번"이다. 즉 매분 실행한다 |
-| `10 3 * * *` | 매일 03:10에 실행한다(보너스 2) |
-| `>/dev/null` | 화면 출력은 버린다. 수치는 `monitor.log`에 이미 있다 |
-| `2>>...monitor_error.log` | 실패 사유만 파일 끝에 덧붙인다 |
-| `cron` | 예약 작업 실행기를 시작한다. 컨테이너에는 systemd가 없어 직접 실행한다 |
+**`crontab -u agent-admin - <<'EOF' ... EOF`**
+
+1. 구성 요소별 상세 분석
+   - `crontab` (Cron Table): cron의 예약표를 등록하거나 보여 준다
+   - `-u agent-admin` (User): 대상 계정이다
+   - 끝의 `-`: 파일 대신 이어지는 입력을 읽는다
+   - `SHELL=/bin/bash`: 명령을 bash로 실행하게 한다. cron의 기본은 `/bin/sh`이다
+   - `AGENT_HOME=...`: cron은 로그인 셸이 아니어서 2.5의 변수를 읽지 않으므로 따로 적는다
+   - `* * * * *`: 실행할 시각이다. 분, 시, 일, 월, 요일 순서이며 `*`는 "매번"이다
+   - `>/dev/null`: 화면 출력을 버린다. 수치는 `monitor.log`에 이미 있다
+2. 전체 동작
+   - `agent-admin`의 예약표 **전체를** 이 내용으로 바꾼다. 이후 매분 `monitor.sh`가, 매일 03:10에 `log_retention.sh`가 `agent-admin` 권한으로 실행된다. 실패 사유는 `monitor_error.log`에 쌓인다.
+
+**`cron`**
+
+1. 구성 요소별 상세 분석
+   - `cron` (그리스어 chronos(시간)): 정해진 시각에 명령을 실행하는 프로그램이다
+2. 전체 동작
+   - 예약 실행기를 백그라운드로 시작한다. 매분 예약표를 보고 시각이 맞는 명령을 실행한다. 컨테이너에는 프로그램을 자동으로 켜 주는 systemd가 없어 직접 실행한다.
+
+**시각 읽는 법**
+
+| 예약 | 분 | 시 | 일 | 월 | 요일 | 뜻 |
+|---|---|---|---|---|---|---|
+| `* * * * *` | 매번 | 매번 | 매번 | 매번 | 매번 | 매분 |
+| `*/5 * * * *` | 5분마다 | 매번 | 매번 | 매번 | 매번 | 5분마다 |
+| `10 3 * * *` | 10 | 3 | 매번 | 매번 | 매번 | 매일 03:10 |
 
 </details>
 
@@ -1299,6 +2326,36 @@ sleep 130
 date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
 tail -n 3 /var/log/agent-app/monitor.log
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`crontab -l -u agent-admin`**
+
+1. 구성 요소별 상세 분석
+   - `-l` (List): 등록된 예약을 출력한다
+2. 전체 동작
+   - 앞에서 등록한 내용이 그대로 나오는지 확인한다.
+
+**`date '+%F %T'; wc -l < /var/log/agent-app/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `date`: 현재 시각을 출력한다
+   - `'+%F %T'` (Full date, Time): 출력할 모양이다. `%F`는 연-월-일, `%T`는 시:분:초다
+2. 전체 동작
+   - 지금 시각과 로그의 줄 수를 함께 본다. `monitor.sh`가 한 번 실행되면 한 줄 늘어난다.
+
+**`sleep 130`**
+
+- 전체 동작: 130초(2분 10초)를 기다린다. cron은 매분 0초에 실행하므로 그동안 적어도 두 번 실행된다. 다음 줄에서 시각과 줄 수를 다시 본다.
+
+**`tail -n 3 /var/log/agent-app/monitor.log`**
+
+- 전체 동작: 늘어난 기록이 1분 간격인지 확인한다.
+
+줄이 늘지 않으면 `pgrep -x cron`으로 cron이 실행 중인지 보고, `/var/log/agent-app/monitor_error.log`에서 오류를 확인한다.
+
+</details>
 
 **결과** (`crontab -l`은 위에서 등록한 내용과 같아 생략)
 
@@ -1338,6 +2395,20 @@ $ tail -n 3 /var/log/agent-app/monitor.log
 su - agent-admin -c '$AGENT_HOME/bin/report.sh'
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`su - agent-admin -c '$AGENT_HOME/bin/report.sh'`**
+
+1. 구성 요소별 상세 분석
+   - `report.sh`: 로그를 분석하는 스크립트다
+2. 전체 동작
+   - 로그를 읽을 수 있는 `agent-admin`으로 실행한다. 옵션이 없으면 회전된 로그까지 모든 기록의 평균, 최대, 최소를 계산한다.
+
+**결과 읽는 법:** `Maximum : 8.4% at ...`은 최댓값과 그 값이 기록된 시각이다. `Data Points`는 분석한 줄 수, `Period`는 첫 기록과 마지막 기록의 시각이다.
+
+</details>
+
 **결과**
 
 ```text
@@ -1371,6 +2442,30 @@ $AGENT_HOME/bin/report.sh -f /tmp/sample.log
 $AGENT_HOME/bin/report.sh -f /tmp/sample.log -s "2026-02-25 13:59" -e "2026-02-25 13:59:30" | tail -n 3'
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`cat > /tmp/sample.log <<EOF ... EOF`**
+
+- 전체 동작: 답을 미리 계산할 수 있는 예시 로그 3줄을 만든다.
+
+**`$AGENT_HOME/bin/report.sh -f /tmp/sample.log`**
+
+1. 구성 요소별 상세 분석
+   - `-f 파일` (File): 실제 로그 대신 이 파일을 분석한다
+2. 전체 동작
+   - 예시 로그를 분석한다. 손으로 계산한 평균과 같아야 한다.
+
+**`$AGENT_HOME/bin/report.sh -f /tmp/sample.log -s "2026-02-25 13:59" -e "2026-02-25 13:59:30" | tail -n 3`**
+
+1. 구성 요소별 상세 분석
+   - `-s "시각"` (Start): 시작 시각이다
+   - `-e "시각"` (End): 종료 시각이다
+2. 전체 동작
+   - 두 시각 사이의 기록만 분석하고 마지막 3줄을 보여 준다. 이 구간의 기록은 13:59:01 하나이므로 `1 samples`가 나와야 한다.
+
+</details>
+
 ```text
 $ $AGENT_HOME/bin/report.sh -f /tmp/sample.log
 ====== STATISTICS REPORT ======
@@ -1403,7 +2498,6 @@ Period     : 2026-02-25 13:59:01 ~ 2026-02-25 13:59:01
 |---|---|
 | `-s` | 시작 시각. 날짜만 쓰면 그날 00:00:00부터 |
 | `-e` | 종료 시각. 날짜만 쓰면 그날 23:59:59까지 |
-| `-f` | 분석할 파일. 없으면 회전된 로그까지 모두 분석 |
 | `-h` | 사용법 출력 |
 
 </details>
@@ -1425,6 +2519,22 @@ install -d -m 755 /var/log/monitor /var/log/monitor/agent-app
 install -d -o agent-admin -g agent-core -m 2770 /var/log/monitor/agent-app/archive
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`install -d -m 755 /var/log/monitor /var/log/monitor/agent-app`**
+
+1. 구성 요소별 상세 분석
+   - `-m 755` (--mode): 소유자는 모두, 그룹과 그 외는 읽기와 들어가기만 할 수 있다
+2. 전체 동작
+   - 보관 폴더로 가는 길을 만든다. 누구나 지나갈 수 있지만 안에 파일을 만드는 것은 root만 할 수 있다.
+
+**`install -d -o agent-admin -g agent-core -m 2770 /var/log/monitor/agent-app/archive`**
+
+- 전체 동작: 압축한 로그를 둘 폴더를 만든다. 스크립트를 실행하는 `agent-admin`이 저장할 수 있고, 파일의 그룹은 `agent-core`가 된다.
+
+</details>
+
 보관 폴더를 만든다. 스크립트는 2.7에서 설치했고, 매일 03:10 실행은 2.10에서 등록했다.
 
 **확인 명령** – 수정 날짜를 과거로 바꾼 파일을 `/tmp/ret`에 만들어 시험한다.
@@ -1444,6 +2554,45 @@ AGENT_LOG_DIR=/nonexistent $AGENT_HOME/bin/log_retention.sh; echo exit=$?
 ARCHIVE_DIR=/root/archive $AGENT_HOME/bin/log_retention.sh; echo exit=$?
 rm -r /tmp/ret'
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`mkdir -p /tmp/ret/log /tmp/ret/archive`**
+
+- 전체 동작: 시험용 로그 폴더와 보관 폴더를 만든다.
+
+**`touch -d "8 days ago" /tmp/ret/log/old8d.log`**
+
+1. 구성 요소별 상세 분석
+   - `-d "8 days ago"` (--date): 현재 대신 이 날짜를 수정 시각으로 쓴다
+2. 전체 동작
+   - 8일 전에 수정한 것처럼 보이는 파일을 만든다. 실제로 기다리지 않고 시험할 수 있다. 이어서 6일, 31일, 29일 된 파일도 만들어 기준(7일, 30일)의 바로 앞과 뒤를 비교한다.
+
+**`export AGENT_LOG_DIR=/tmp/ret/log ARCHIVE_DIR=/tmp/ret/archive`**
+
+- 전체 동작: 이후 실행하는 스크립트가 실제 로그 대신 시험용 폴더를 쓰게 한다.
+
+**`$AGENT_HOME/bin/log_retention.sh; echo exit=$?`**
+
+1. 구성 요소별 상세 분석
+   - `log_retention.sh` (Log Retention): 오래된 로그를 압축하고 지우는 스크립트다
+2. 전체 동작
+   - 8일 된 로그는 압축하고 31일 된 보관 파일은 지운다. 두 번째 실행은 처리할 파일이 없을 때도 오류 없이 끝나는지 본다.
+
+**`ls /tmp/ret/log /tmp/ret/archive`**
+
+- 전체 동작: 6일, 29일 된 파일이 남아 있는지 확인한다.
+
+**`AGENT_LOG_DIR=/nonexistent $AGENT_HOME/bin/log_retention.sh; echo exit=$?`**
+
+- 전체 동작: 없는 로그 폴더를 지정한다. 다음 줄은 `agent-admin`이 만들 수 없는 보관 폴더를 지정한다. 둘 다 경고 후 `exit=1`이 나와야 한다.
+
+**`rm -r /tmp/ret`**
+
+- 전체 동작: 시험용 폴더를 지운다.
+
+</details>
 
 **결과**
 
@@ -1478,11 +2627,32 @@ exit=1
 <details>
 <summary><b>구현 방법 설명</b> (눌러서 펼치기)</summary>
 
-| 구현 방법 | 이유 |
-|---|---|
-| `find ... -mtime +6`, `+29` | `find`는 하루 미만을 버리고 "더 큰" 값을 찾으므로 7일 이상은 `+6`, 30일 이상은 `+29`다 |
-| `fuser -s 파일` | 프로세스가 열고 있는 로그는 건너뛴다. 지우면 이후 기록이 유실된다. 컨테이너에서는 root로 실행하면 다른 계정이 연 파일을 조회하지 못하므로, **앱과 같은 `agent-admin`으로 실행해야 한다** |
-| `gzip -c` | 원본을 두고 압축 결과만 만든다. 압축에 성공한 뒤에만 원본을 지운다 |
+`log_retention.sh` 안에서 쓰는 명령이다.
+
+**`find ... -mtime +6`, `find ... -mtime +29`**
+
+1. 구성 요소별 상세 분석
+   - `find` (찾다): 조건에 맞는 파일을 찾는다
+   - `-mtime` (Modification Time): 마지막으로 수정한 뒤 지난 날수로 찾는다
+   - `+6`: 6보다 큰 것이다. 하루 미만은 버리고 세므로 7일 이상이 된다. 같은 방법으로 30일 이상은 `+29`다
+2. 전체 동작
+   - 7일 이상 지난 로그와 30일 이상 지난 보관 파일의 목록을 구한다.
+
+**`fuser -s 파일`**
+
+1. 구성 요소별 상세 분석
+   - `fuser` (File User): 파일을 열고 있는 프로세스를 찾는다
+   - `-s` (Silent): 출력하지 않고 종료 코드로만 알려 준다
+2. 전체 동작
+   - 누군가 열고 있는 로그는 건너뛴다. 지우면 이후 기록이 유실되기 때문이다. 컨테이너에서는 root로 실행하면 다른 계정이 연 파일을 조회하지 못하므로, **앱과 같은 `agent-admin`으로 실행해야 한다.**
+
+**`gzip -c 파일`**
+
+1. 구성 요소별 상세 분석
+   - `gzip` (GNU Zip): 파일을 압축한다
+   - `-c` (--stdout): 원본을 바꾸지 않고 압축 결과를 출력한다
+2. 전체 동작
+   - 압축 결과를 보관 폴더의 파일로 저장한다. 압축에 성공한 뒤에만 원본을 지우므로, 중간에 실패해도 로그를 잃지 않는다.
 
 </details>
 
@@ -1538,12 +2708,40 @@ exit=1
 
 실행 순서는 **프로세스 → 포트 → 방화벽 → 자원 수집 → 경고 → 로그 기록 → 통계 출력**이다. 앞의 두 항목은 서비스가 중단된 상태이므로 즉시 종료하고, 나머지는 서비스는 되지만 위험한 상태이므로 경고만 한다.
 
-| 명령 | 뜻 |
-|---|---|
-| `pgrep -n -x agent-app-linux` | 이름으로 프로세스 번호(PID)를 찾는다. `-x`는 이름이 정확히 같은 것만, `-n`은 가장 나중에 시작된 것만. 커널이 이름을 15자까지만 저장하므로 앞 15자로 비교한다. 앱은 부모와 자식 두 개로 뜨며 실제 서비스는 나중에 생긴 자식이다 |
-| `ss -H -ltn "sport = :15034"` | 15034번에서 대기 중인 TCP 소켓만 출력한다. `-H`는 제목 줄 제거. 결과가 비어 있으면 포트가 닫힌 것이다 |
-| `sudo -n /usr/sbin/ufw status` | 방화벽 상태 조회. `-n`은 비밀번호가 필요하면 묻지 않고 실패해 cron에서 멈추지 않게 한다 |
-| `df -P /` | 루트 파티션(`/`) 사용량. `-P`는 항목이 길어도 한 줄로 출력해 값을 안정적으로 잘라낼 수 있게 한다 |
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+`monitor.sh` 안에서 쓰는 명령이다.
+
+**`pgrep -n -x agent-app-linux`**
+
+1. 구성 요소별 상세 분석
+   - `pgrep` (Process Grep): 조건에 맞는 프로세스의 번호(PID)를 찾는다. `-n`과 `-x`의 뜻은 `pkill`과 같다(2.2)
+2. 전체 동작
+   - 이름이 정확히 같은 프로세스 중 가장 나중에 시작된 것의 번호를 출력한다. 앱은 부모와 자식 두 개로 뜨며 실제 서비스는 나중에 생긴 자식이 한다. 없으면 실패로 끝나므로 앱이 꺼진 것을 알 수 있다.
+
+**`ss -H -ltn "sport = :15034"`**
+
+1. 구성 요소별 상세 분석
+   - `-H` (--no-header): 제목 줄을 출력하지 않는다
+   - `"sport = :15034"` (Source Port): 이 서버 쪽의 포트가 15034인 것만 고른다
+2. 전체 동작
+   - 15034번에서 접속을 기다리는 TCP 포트만 출력한다. 결과가 비어 있으면 포트가 닫힌 것이다.
+
+**`sudo -n /usr/sbin/ufw status`**
+
+- 전체 동작: 방화벽 상태를 조회한다. 비밀번호가 필요한 상황이면 묻지 않고 실패하므로 cron에서 멈추지 않는다.
+
+**`df -P /`**
+
+1. 구성 요소별 상세 분석
+   - `df` (Disk Free): 디스크의 사용량과 남은 공간을 보여 준다
+   - `-P` (--portability): 항목이 길어도 한 줄로 출력한다
+   - `/`: 루트 파티션이다
+2. 전체 동작
+   - 루트 파티션의 사용량을 한 줄로 출력한다. 항상 같은 위치에 값이 있어 사용률을 안정적으로 잘라 낼 수 있다.
+
+</details>
 
 각 값은 다음 원천에서 읽는다.
 
@@ -1635,6 +2833,20 @@ $ pgrep -n -x agent-app-linux
 su - agent-admin -c 'APP_NAME=nginx AGENT_PORT=80 AGENT_LOG_DIR=/var/log/web-monitor CPU_LIMIT=70 MEM_LIMIT=80 $AGENT_HOME/bin/monitor.sh; echo exit=$?'
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`su - agent-admin -c 'APP_NAME=nginx AGENT_PORT=80 ... $AGENT_HOME/bin/monitor.sh; echo exit=$?'`**
+
+1. 구성 요소별 상세 분석
+   - `APP_NAME=nginx`: 점검할 프로세스의 이름이다
+   - `AGENT_LOG_DIR=/var/log/web-monitor`: 관제 로그를 남길 폴더다
+   - `CPU_LIMIT=70 MEM_LIMIT=80`: CPU와 메모리의 경고 기준(%)이다
+2. 전체 동작
+   - 관제 대상을 이번 실행에서만 nginx로 바꾼다. 로그 폴더도 나눴으므로 원래의 앱 관제에는 영향이 없다.
+
+</details>
+
 ```text
 Checking process 'nginx'... [OK] (PID: 734)
 Checking port 80... [OK]
@@ -1682,6 +2894,43 @@ ls -lS /var/log/agent-app                 # 3. 어느 파일이 큰지(큰 순�
 ls /var/log/agent-app/monitor.[0-9]*.log  # 4. 지워도 되는 회전된 로그 확인
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`df -h /var/log/agent-app`**
+
+1. 구성 요소별 상세 분석
+   - `-h` (--human-readable): `10M`, `2G`처럼 읽기 쉬운 단위로 보여 준다
+2. 전체 동작
+   - 로그 폴더가 있는 디스크가 얼마나 찼는지 확인한다.
+
+**`du -sh /var/log/* | sort -h | tail -n 5`**
+
+1. 구성 요소별 상세 분석
+   - `du` (Disk Usage): 폴더와 파일이 차지하는 크기를 보여 준다
+   - `-s` (--summarize): 안쪽 폴더를 나열하지 않고 합계만 보여 준다
+   - `sort`: 줄을 정렬한다
+   - `sort -h` (--human-numeric-sort): `900K`보다 `2M`이 크다는 것을 알고 정렬한다
+2. 전체 동작
+   - 폴더별 크기를 작은 것부터 정렬한 뒤 마지막 5개, 즉 가장 큰 5개를 보여 준다.
+
+**`ls -lS /var/log/agent-app`**
+
+1. 구성 요소별 상세 분석
+   - `-S` (Size): 큰 파일부터 보여 준다
+2. 전체 동작
+   - 로그 폴더에서 어느 파일이 큰지 찾는다.
+
+**`ls /var/log/agent-app/monitor.[0-9]*.log`**
+
+1. 구성 요소별 상세 분석
+   - `[0-9]`: 숫자 한 글자다
+   - `*`: 어떤 글자든 몇 개든 된다
+2. 전체 동작
+   - `monitor.` 다음이 숫자로 시작하는 회전된 로그만 보여 준다. 쓰는 중인 `monitor.log`는 포함되지 않는다.
+
+</details>
+
 | 대상 | 방법 | 이유 |
 |---|---|---|
 | 회전된 로그, 오래된 `*.gz` | `rm` | 아무도 쓰고 있지 않아 바로 공간이 생긴다. 분석에 필요하면 먼저 다른 곳에 복사한다 |
@@ -1715,6 +2964,23 @@ ls: cannot access '/tmp/big.log': No such file or directory
 ```bash
 awk -F'DISK_USED:' '{sub(/%/,"",$2); if ($2+0 > 80) print}' /var/log/agent-app/monitor.log
 ```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`awk -F'DISK_USED:' '{sub(/%/,"",$2); if ($2+0 > 80) print}' /var/log/agent-app/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `awk` (만든 세 사람의 성 Aho, Weinberger, Kernighan): 줄을 칸으로 나눠 처리한다
+   - `-F'DISK_USED:'` (Field Separator): 이 글자를 기준으로 칸을 나눈다. `$1`은 앞부분, `$2`는 뒷부분(`1%`)이다
+   - `'{ ... }'`: 줄마다 실행할 내용이다
+     - `sub(/%/,"",$2)`: Substitute. `$2`에서 `%`를 지운다
+     - `$2+0 > 80`: 글자를 숫자로 바꿔 80보다 큰지 비교한다
+     - `print`: 조건에 맞는 줄을 출력한다
+2. 전체 동작
+   - 로그를 한 줄씩 읽어 디스크 사용률이 80%를 넘은 기록만 출력한다. 처리하면서 `DISK_USED:`와 `%`는 빠지므로 줄 끝에는 숫자만 나온다. 앞의 시각으로 언제 넘었는지 확인한다.
+
+</details>
 
 - `report.sh`의 `[Disk]` 최댓값으로 늘어나는 추세를 본다.
 - 실제 운영이라면 80%를 넘을 때 메일이나 메신저로 알리는 기능을 추가한다. 이 과제에는 구현하지 않았다.
@@ -1791,12 +3057,7 @@ docker-compose up -d --build
 
 `docker-compose.yml`이 있는 프로젝트 최상위 폴더에서 실행한다. 컨테이너 실행에 필요한 설정이 이 파일에 모여 있어 명령이 짧다.
 
-| 부분 | 뜻 |
-|---|---|
-| `docker-compose` | 현재 폴더의 `docker-compose.yml`을 읽어 그 안에 정의된 서비스를 관리한다 |
-| `up` | 네트워크, 볼륨, 컨테이너를 만들고 시작한다. 이미 있으면 바뀐 것만 다시 만든다 |
-| `-d` | detached. 백그라운드로 실행하고 터미널을 돌려준다. 없으면 로그가 화면에 계속 나오고 Ctrl+C를 누르면 컨테이너도 멈춘다 |
-| `--build` | 시작하기 전에 이미지를 다시 빌드한다. 없으면 기존 이미지를 그대로 써서 `bin/`이나 `server/`의 수정이 반영되지 않는다 |
+명령의 각 부분은 1.2에서 설명했다. `-d` 없이 실행하면 로그가 화면에 계속 나오고, Ctrl+C를 누르면 컨테이너도 멈춘다. `--build`가 없으면 `bin/`이나 `server/`를 고쳐도 반영되지 않는다.
 
 이 한 줄로 다음이 차례대로 일어난다.
 
@@ -1841,18 +3102,13 @@ docker-compose down
 docker exec -it agent-server su - agent-admin
 ```
 
-| 부분 | 뜻 |
-|---|---|
-| `docker exec` | 이미 실행 중인 컨테이너 안에서 명령을 하나 더 실행한다 |
-| `-it` | `-i`는 키보드 입력을 전달하고 `-t`는 터미널 화면을 연결한다. 함께 써야 대화형 셸을 쓸 수 있다 |
-| `su - agent-admin` | `agent-admin`으로 전환한다. `-`가 있어야 로그인 셸이 되어 `/etc/profile.d/`의 `AGENT_*` 환경 변수가 적용된다 |
+컨테이너에 들어가면서 바로 `agent-admin`으로 전환한다.
 
 들어간 뒤에는 다음 명령을 쓴다. 나올 때는 `exit`를 입력한다.
 
 | 명령 | 하는 일 |
 |---|---|
 | `$AGENT_HOME/bin/monitor.sh` | 지금 상태를 점검해 화면에 보여 주고 `monitor.log`에 한 줄 추가한다 |
-| `echo $?` | 직전 명령의 종료 코드를 보여 준다. `0`은 정상, `1`은 실패다 |
 | `tail -f $AGENT_LOG_DIR/monitor.log` | 로그의 마지막 10줄을 보여 주고, `-f`(follow)로 새로 추가되는 줄을 계속 출력한다. Ctrl+C로 끝낸다 |
 | `$AGENT_HOME/bin/report.sh` | 쌓인 로그의 평균, 최대, 최소를 보여 준다 |
 
