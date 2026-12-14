@@ -87,6 +87,27 @@ export AGENT_HOME=/home/agent-admin/agent-app
 
 `umask 022`는 새로 만드는 파일과 폴더를 소유자만 수정할 수 있게 한다. OrbStack의 `docker exec` 셸은 umask가 `0000`이어서, 이 설정이 없으면 2.1에서 `/run/sshd must be owned by root and not group or world-writable` 오류로 sshd가 실행되지 않는다.
 
+2절의 설정은 **root 권한**으로 한다. `docker exec`로 들어가면 처음부터 root이며, `whoami`로 확인할 수 있다. 프롬프트 끝이 `#`이면 root, `$`이면 일반 사용자다.
+
+<details>
+<summary><b>설정은 왜 root로 하는가</b> (눌러서 펼치기)</summary>
+
+시스템 전체에 영향을 주는 작업이라 일반 사용자가 하면 `Permission denied` 같은 권한 오류가 난다. 처음에는 `agent-admin` 계정이 아직 없어 그 계정으로 시작할 수도 없다.
+
+| 설정 작업 | root가 필요한 이유 |
+|---|---|
+| SSH 설정(2.1) | `/etc/ssh` 안의 파일을 바꾼다 |
+| 방화벽(2.2) | 서버 전체의 네트워크 규칙을 바꾼다 |
+| 계정과 그룹(2.3) | `/etc/passwd`, `/etc/group`을 바꾼다 |
+| 소유자와 권한(2.4) | 파일의 소유자를 다른 계정으로 바꾼다 |
+| logrotate, cron(2.9, 2.10) | `/etc/logrotate.d`, `/etc/cron.d`에 파일을 만들고 다른 계정의 crontab을 등록한다 |
+
+**필요한 것은 root 권한이지 root 로그인이 아니다.** 일반 서버에서는 일반 계정으로 접속해 `sudo`로 실행한다. 그래서 `PermitRootLogin no`로 root의 SSH 로그인을 막아도 관리할 수 있다. 단, 막기 전에 `sudo`를 쓸 수 있는 계정이 있는지 확인한다. `docker exec`는 SSH를 거치지 않으므로 이 설정의 영향을 받지 않는다.
+
+**설정이 끝난 뒤의 운영은 일반 계정으로 한다.** 앱과 `monitor.sh`는 `agent-admin`으로 실행한다. 문제가 생겨도 피해가 그 계정의 권한 안에 머문다. 앱도 root로 실행하면 첫 단계에서 거부한다(2.6).
+
+</details>
+
 처음부터 다시 하려면 `exit`로 나온 뒤 호스트에서 컨테이너를 지우고 새로 만든다. **`-v`는 볼륨에 쌓인 로그까지 지우므로** 남길 로그가 있으면 빼고 실행한다. 로그를 남기면 2.9와 3.1의 줄 수와 통계가 아래 결과와 다르게 나온다.
 
 ```bash
@@ -259,6 +280,11 @@ rm -r /tmp/k /tmp/k.pub /root/.ssh /home/agent-admin/.ssh
 | `install ... -m 600 /tmp/k.pub $h/.ssh/authorized_keys` | 공개 키를 접속 허용 목록 파일로 복사하고, 소유자만 읽고 쓰게 한다 |
 
 소유자와 권한을 지정하는 이유는, 다른 사용자가 고칠 수 있는 `.ssh`나 `authorized_keys`는 sshd가 믿지 않고 무시하기 때문이다.
+
+**root가 필요한 부분:** 계정 정보를 읽는 것은 누구나 할 수 있지만, 다른 사람의 홈에 쓰는 것은 root만 할 수 있다.
+
+- **`getent passwd`는 누구나 실행할 수 있다.** 읽는 파일인 `/etc/passwd`가 모든 사용자에게 공개되어 있다. 비밀번호 칸에는 `x`만 있고, 실제 비밀번호 해시는 일반 사용자가 읽을 수 없는 `/etc/shadow`에 있다.
+- **`install`은 root로 실행해야 한다.** `/root`는 root만 들어갈 수 있고, `-o`로 소유자를 다른 계정으로 지정하는 것도 root만 할 수 있다. 일반 사용자는 자기 홈에 자기 소유의 `.ssh`만 만들 수 있다.
 
 **3단계 – 접속 시험**
 
