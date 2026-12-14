@@ -19,7 +19,7 @@
 | 구분 | 내용 |
 |---|---|
 | **요구사항** | 과제가 요구한 내용 |
-| **설정 명령** | 실제로 입력하는 명령과 그 이유 |
+| **설정 명령** | 실제로 입력하는 명령. 명령별 이유는 아래의 **▶ 명령어 상세 설명**을 누르면 펼쳐진다 |
 | **확인 명령** | 설정이 적용됐는지 확인하는 명령 |
 | **결과** | 실제로 나온 출력 |
 | **판정** | 출력의 어느 부분이 요구사항을 만족하는지 |
@@ -155,6 +155,9 @@ sshd -t && echo "sshd config OK"
 /usr/sbin/sshd
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
 | 명령 | 이유 |
 |---|---|
 | `cat > 파일 <<'EOF'` | 다음 `EOF`까지의 내용을 파일로 만든다. Ubuntu의 `sshd_config`는 `sshd_config.d/*.conf`를 먼저 읽고 먼저 읽은 값을 쓰므로, 원본을 고치지 않고 바꿀 수 있다 |
@@ -164,6 +167,8 @@ sshd -t && echo "sshd config OK"
 | `mkdir -p /run/sshd` | sshd가 실행될 때 필요한 폴더를 만든다 |
 | `sshd -t` | 실행 전에 설정 문법을 검사한다 |
 | `/usr/sbin/sshd` | SSH 서버를 백그라운드로 실행한다. 전체 경로로 실행해야 한다 |
+
+</details>
 
 **확인 명령**
 
@@ -211,6 +216,59 @@ $S root@127.0.0.1 id
 rm -r /tmp/k /tmp/k.pub /root/.ssh /home/agent-admin/.ssh
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**흐름:** 시험용 키 한 쌍을 만들고 → 두 계정에 같은 공개 키를 등록하고 → 각각 접속해 보고 → 시험에 쓴 키를 지운다. 공개 키(`k.pub`)는 서버에 등록하는 자물쇠, 개인 키(`k`)는 접속하는 사람이 가진 열쇠와 같다.
+
+**1단계 – 키 만들기**
+
+| 부분 | 뜻 |
+|---|---|
+| `ssh-keygen` | SSH 키 한 쌍을 만든다 |
+| `-q` | 진행 메시지를 출력하지 않는다 |
+| `-t ed25519` | 키의 종류. 짧고 안전해 요즘 권장되는 방식이다 |
+| `-N ''` | 키의 암호를 비워 둔다. 접속할 때 암호를 묻지 않아 시험하기 쉽다. 실제로 쓸 키에는 암호를 넣는 것이 안전하다 |
+| `-f /tmp/k` | 저장 위치. 개인 키 `/tmp/k`와 공개 키 `/tmp/k.pub`이 만들어진다 |
+
+**2단계 – 두 계정에 공개 키 등록**
+
+| 부분 | 뜻 |
+|---|---|
+| `for u in agent-admin root; do ... done` | `u`에 계정 이름을 하나씩 넣어 같은 작업을 두 번 한다 |
+| `getent passwd $u` | 계정 정보 한 줄을 출력한다. 예: `root:x:0:0:root:/root:/bin/bash` |
+| `cut -d: -f6` | `:`로 나눈 6번째 칸, 즉 홈 디렉토리만 꺼낸다 |
+| `h=$( ... )` | 그 결과를 변수 `h`에 담는다. `agent-admin`은 `/home/agent-admin`, `root`는 `/root`다 |
+| `install -d ... -m 700 $h/.ssh` | 소유자만 들어갈 수 있는 `.ssh` 폴더를 만든다 |
+| `install ... -m 600 /tmp/k.pub $h/.ssh/authorized_keys` | 공개 키를 접속 허용 목록 파일로 복사하고, 소유자만 읽고 쓰게 한다 |
+
+소유자와 권한을 지정하는 이유는, 다른 사용자가 고칠 수 있는 `.ssh`나 `authorized_keys`는 sshd가 믿지 않고 무시하기 때문이다.
+
+**3단계 – 접속 시험**
+
+`S="ssh ..."`는 두 번 쓸 긴 명령을 변수에 담은 것이다. `$S agent-admin@127.0.0.1 id`는 `ssh (옵션들) agent-admin@127.0.0.1 id`로 바뀌어 실행된다.
+
+| 부분 | 뜻 |
+|---|---|
+| `-i /tmp/k` | 접속에 쓸 개인 키 |
+| `-p 20022` | 접속할 포트. 없으면 22번으로 접속한다 |
+| `-o StrictHostKeyChecking=no` | 처음 접속하는 서버를 믿을지 묻지 않는다 |
+| `-o UserKnownHostsFile=/dev/null` | 서버 정보를 저장하지 않아 시험 흔적이 남지 않는다 |
+| `-o LogLevel=ERROR` | 안내 문구는 숨기고 오류만 보여 준다 |
+| `-o BatchMode=yes` | 비밀번호를 묻지 않고 바로 실패한다. 키로만 시험할 수 있다 |
+| `agent-admin@127.0.0.1` | `계정@주소`. `127.0.0.1`은 자기 자신, 즉 이 컨테이너다 |
+| 끝의 `id` | 접속해서 실행할 명령. 계정 정보를 출력하고 바로 접속을 끝낸다 |
+
+`StrictHostKeyChecking=no`는 자기 자신에게 접속하는 시험이라 쓴 것이다. 실제 서버에 쓰면 가짜 서버를 알아채지 못하므로 쓰지 않는다.
+
+**4단계 – 정리**
+
+`rm -r`로 시험용 키와 두 계정의 `.ssh` 폴더를 지운다. **이미 쓰던 SSH 키가 있는 서버라면 `.ssh`를 통째로 지우면 안 된다.** 여기서는 방금 만든 폴더라 지워도 된다.
+
+</details>
+
+**결과**
+
 ```text
 $ $S agent-admin@127.0.0.1 id
 uid=1000(agent-admin) gid=1002(agent-admin) groups=1002(agent-admin),1000(agent-common),1001(agent-core)
@@ -249,6 +307,9 @@ ufw allow 15034/tcp comment 'APP'
 ufw --force enable
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
 | 명령 | 이유 |
 |---|---|
 | `ufw --force reset` | 이전 규칙을 지워, 여기 적은 규칙만 남게 한다. `--force`는 확인 질문을 건너뛴다 |
@@ -256,6 +317,8 @@ ufw --force enable
 | `ufw default allow outgoing` | 서버에서 밖으로 나가는 연결은 허용한다 |
 | `ufw allow 20022/tcp`, `15034/tcp` | 필요한 두 포트만 연다. `/tcp`를 빼면 UDP까지 열린다 |
 | `ufw --force enable` | 방화벽을 켠다. 허용 규칙보다 먼저 켜면 원격 서버에서는 SSH 접속이 막힐 수 있어 **마지막에** 실행한다 |
+
+</details>
 
 **확인 명령**
 
@@ -348,11 +411,16 @@ usermod -aG agent-common,agent-core agent-dev
 usermod -aG agent-common agent-test
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
 | 명령 | 이유 |
 |---|---|
 | `groupadd -f` | 그룹을 만든다. `-f`는 이미 있어도 오류로 처리하지 않는다 |
 | `useradd -m -s /bin/bash` | 계정을 만든다. `-m`은 홈 디렉토리 생성, `-s`는 로그인 셸 지정 |
 | `usermod -aG` | 보조 그룹에 추가한다. **`-a`를 빼면 목록에 없는 기존 보조 그룹에서 빠진다** |
+
+</details>
 
 **확인 명령**
 
@@ -410,6 +478,9 @@ setfacl -m $ACL $AGENT_HOME/api_keys /var/log/agent-app
 setfacl -d -m $ACL $AGENT_HOME/api_keys /var/log/agent-app
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
 | 명령 | 이유 |
 |---|---|
 | `setfacl -m g:agent-common:--x /home/agent-admin` | 홈은 750이라 다른 계정이 들어갈 수 없다. 통과 권한(`x`)만 주어 안쪽 폴더에 갈 수 있게 하고, 홈의 목록은 볼 수 없게 한다 |
@@ -417,6 +488,8 @@ setfacl -d -m $ACL $AGENT_HOME/api_keys /var/log/agent-app
 | `-m 2770` | 소유자와 그룹만 읽기·쓰기·들어가기가 가능하다. 맨 앞 2(setgid)는 새 파일이 폴더의 그룹을 물려받게 한다 |
 | `setfacl -m` | 폴더 자체의 ACL을 설정한다. `o::---`는 그 외 사용자의 접근을 막는다 |
 | `setfacl -d -m` | 앞으로 폴더 안에 생길 파일에 적용될 기본 ACL. 만든 사람의 umask와 관계없이 그룹이 읽고 쓸 수 있게 한다 |
+
+</details>
 
 디렉토리마다 접근 목적과 피해가 다르므로 나누어 관리한다.
 
@@ -540,11 +613,16 @@ ln -sfn t_secret.key $AGENT_HOME/api_keys/secret.key
 chown -h agent-admin:agent-core $AGENT_HOME/api_keys/secret.key
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
 | 명령 | 이유 |
 |---|---|
 | `chmod 660` | 소유자와 `agent-core` 그룹만 읽고 쓸 수 있게 한다 |
 | `ln -sfn` | 제공 앱이 `secret.key`라는 이름으로 파일을 찾으므로 과제가 지정한 파일에 링크를 연결한다(1.4) |
 | `chown -h` | 링크가 가리키는 파일이 아니라 링크 자체의 소유자를 바꾼다 |
+
+</details>
 
 **확인 명령**
 
@@ -599,6 +677,9 @@ runuser -l agent-admin -c '
 ' > /tmp/app.log 2>&1 &
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
 | 부분 | 이유 |
 |---|---|
 | `install -o -g -m` | 이미지에 보관한 앱을 실제 위치로 복사하면서 소유자와 권한을 지정한다 |
@@ -607,6 +688,8 @@ runuser -l agent-admin -c '
 | `env --default-signal=INT,QUIT` | 백그라운드로 실행해도 Ctrl+C 신호(SIGINT)로 종료할 수 있게 한다(7절) |
 | `AGENT_KEY_PATH=...` | 이 앱에만 키 디렉토리 경로를 넘긴다(1.4) |
 | `> /tmp/app.log 2>&1 &` | 출력을 파일에 저장하고 백그라운드로 실행한다. `start.sh`로 실행하면 파일 대신 `docker logs`로 본다 |
+
+</details>
 
 **확인 명령** (10초쯤 기다린 뒤 실행)
 
@@ -685,11 +768,16 @@ chmod 440 /etc/sudoers.d/agent-monitor
 visudo -cf /etc/sudoers.d/agent-monitor
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
 | 명령 | 이유 |
 |---|---|
 | `install ... *.sh` | `monitor.sh`와 보너스 스크립트 2개를 지정한 소유자와 권한으로 설치한다 |
 | `echo '%agent-core ...'` | 방화벽 상태 조회에는 root 권한이 필요하다. `agent-core`에 `ufw status` **한 명령만** 비밀번호 없이 허용한다 |
 | `visudo -cf` | sudo 설정의 문법을 검사한다. 잘못된 파일은 sudo 전체를 못 쓰게 만들 수 있다 |
+
+</details>
 
 **확인 명령**
 
@@ -904,6 +992,9 @@ chmod 644 /etc/cron.d/agent-logrotate
 }
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
 | 부분 | 이유 |
 |---|---|
 | `size 10M` | 파일이 10MB에 이르면 회전한다. 날짜와 관계없이 크기로만 판단한다 |
@@ -914,6 +1005,8 @@ chmod 644 /etc/cron.d/agent-logrotate
 | `missingok`, `notifempty` | 파일이 없거나 비어 있으면 오류 없이 넘어간다 |
 | `nocompress` | 회전된 로그도 `report.sh`가 읽을 수 있게 둔다. 압축은 보존 정책이 한다 |
 | `*/5 * * * * root` | logrotate는 스스로 실행되지 않으므로 cron이 **5분마다** 실행한다. 기본 예약은 하루 한 번이라 급증에 늦다 |
+
+</details>
 
 앱 로그 `agent_app.log`에도 같은 한도를 적용하되 `create` 대신 **`copytruncate`** 를 쓴다. 앱은 파일을 계속 열어 두므로 이름을 바꾸면 옛 파일에 계속 쓴다. `copytruncate`는 복사본을 만들고 원본을 비우므로 앱을 재시작하지 않아도 된다. 복사와 비우기 사이에 쓴 줄은 유실될 수 있다.
 
@@ -1067,6 +1160,9 @@ EOF
 cron
 ```
 
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
 | 부분 | 이유 |
 |---|---|
 | `crontab -u agent-admin -` | 이어지는 내용으로 `agent-admin`의 crontab **전체를 교체**한다 |
@@ -1076,6 +1172,8 @@ cron
 | `>/dev/null` | 화면 출력은 버린다. 수치는 `monitor.log`에 이미 있다 |
 | `2>>...monitor_error.log` | 실패 사유만 파일 끝에 덧붙인다 |
 | `cron` | 예약 작업 실행기를 시작한다. 컨테이너에는 systemd가 없어 직접 실행한다 |
+
+</details>
 
 **확인 명령**
 
@@ -1183,12 +1281,17 @@ Data Points: 1 samples
 Period     : 2026-02-25 13:59:01 ~ 2026-02-25 13:59:01
 ```
 
+<details>
+<summary><b>옵션 설명</b> (눌러서 펼치기)</summary>
+
 | 옵션 | 뜻 |
 |---|---|
 | `-s` | 시작 시각. 날짜만 쓰면 그날 00:00:00부터 |
 | `-e` | 종료 시각. 날짜만 쓰면 그날 23:59:59까지 |
 | `-f` | 분석할 파일. 없으면 회전된 로그까지 모두 분석 |
 | `-h` | 사용법 출력 |
+
+</details>
 
 **판정: 정상.** 손으로 계산한 평균과 같고, 구간을 지정하면 그 안의 1개만 집계한다. 증거: [09_report.txt](docs/evidence/09_report.txt)
 
@@ -1257,11 +1360,16 @@ $ ARCHIVE_DIR=/root/archive $AGENT_HOME/bin/log_retention.sh; echo exit=$?
 exit=1
 ```
 
+<details>
+<summary><b>구현 방법 설명</b> (눌러서 펼치기)</summary>
+
 | 구현 방법 | 이유 |
 |---|---|
 | `find ... -mtime +6`, `+29` | `find`는 하루 미만을 버리고 "더 큰" 값을 찾으므로 7일 이상은 `+6`, 30일 이상은 `+29`다 |
 | `fuser -s 파일` | 프로세스가 열고 있는 로그는 건너뛴다. 지우면 이후 기록이 유실된다. 컨테이너에서는 root로 실행하면 다른 계정이 연 파일을 조회하지 못하므로, **앱과 같은 `agent-admin`으로 실행해야 한다** |
 | `gzip -c` | 원본을 두고 압축 결과만 만든다. 압축에 성공한 뒤에만 원본을 지운다 |
+
+</details>
 
 **판정: 정상.** 8일 된 로그는 압축되고 6일 된 로그는 남았다. 31일 된 보관 파일은 삭제되고 29일 된 파일은 남았다. 대상이 없으면 정상 종료하고, 폴더가 없거나 권한이 부족하면 경고 후 `exit=1`로 끝난다. 증거: [10_retention.txt](docs/evidence/10_retention.txt)
 
