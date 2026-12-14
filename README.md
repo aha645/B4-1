@@ -24,6 +24,8 @@
 | **결과** | 실제로 나온 출력 |
 | **판정** | 출력의 어느 부분이 요구사항을 만족하는지 |
 
+명령이 여러 개면 결과에 `$ 명령`을 함께 적어 어느 명령의 출력인지 구분했다. `$`는 "여기서 명령을 입력했다"는 표시이므로 입력하지 않는다. 명령은 하나씩 실행하면 결과를 확인하기 쉽다.
+
 출력은 따로 표시한 것을 빼고 모두 2026-12-14에 설정 전 상태의 컨테이너에서 명령을 차례로 실행해 얻었다. 명령과 출력 원본은 [13_manual_steps.txt](docs/evidence/13_manual_steps.txt)에 있다. 시각, 프로세스 번호(PID), CPU·메모리 값은 실행할 때마다 다르다.
 
 ### 1.2 컨테이너 준비
@@ -49,18 +51,32 @@ ps -eo user,pid,args
 ```
 
 ```text
+$ id agent-admin
 id: 'agent-admin': no such user
+
+$ ufw status
 Status: inactive
+
+$ ls /etc/ssh/sshd_config.d/ /home
 /etc/ssh/sshd_config.d/:
 
 /home:
+
+$ ps -eo user,pid,args
 USER         PID COMMAND
 root           1 /sbin/docker-init -- sleep infinity
 root           6 sleep infinity
 root           7 ps -eo user,pid,args
 ```
 
-계정도, SSH 설정 파일도 없고 방화벽도 꺼져 있다. `docker-init`은 `docker-compose.yml`의 `init: true`로 Docker가 실행한 것이다.
+| 명령 | 결과의 뜻 |
+|---|---|
+| `id agent-admin` | 계정이 아직 없다 |
+| `ufw status` | 방화벽이 꺼져 있다 |
+| `ls ...` | 두 폴더가 모두 비어 있다. SSH 설정 파일도, 계정의 홈 폴더도 없다 |
+| `ps ...` | `sleep`으로 대기만 하고 있다. cron, 앱, sshd는 없다. 직접 들어가서 실행하면 지금 쓰는 `bash`도 함께 보인다 |
+
+`docker-init`은 `docker-compose.yml`의 `init: true`로 Docker가 실행한 것이다.
 
 들어간 뒤 **가장 먼저** 다음을 실행하고, 같은 터미널에서 2.1부터 순서대로 진행한다.
 
@@ -161,9 +177,11 @@ ss -tulnp | grep sshd
 **결과**
 
 ```text
+$ sshd -T | grep -E '^(port|permitrootlogin) '
 port 20022
 permitrootlogin no
 
+$ ss -tulnp | grep sshd
 tcp   LISTEN 0      128          0.0.0.0:20022      0.0.0.0:*    users:(("sshd",pid=18,fd=3))
 tcp   LISTEN 0      128             [::]:20022         [::]:*    users:(("sshd",pid=18,fd=4))
 ```
@@ -194,7 +212,10 @@ rm -r /tmp/k /tmp/k.pub /root/.ssh /home/agent-admin/.ssh
 ```
 
 ```text
+$ $S agent-admin@127.0.0.1 id
 uid=1000(agent-admin) gid=1002(agent-admin) groups=1002(agent-admin),1000(agent-common),1001(agent-core)
+
+$ $S root@127.0.0.1 id
 root@127.0.0.1: Permission denied (publickey,password).
 ```
 
@@ -331,10 +352,12 @@ getent group agent-common agent-core
 **결과**
 
 ```text
+$ id agent-admin; id agent-dev; id agent-test
 uid=1000(agent-admin) gid=1002(agent-admin) groups=1002(agent-admin),1000(agent-common),1001(agent-core)
 uid=1001(agent-dev) gid=1003(agent-dev) groups=1003(agent-dev),1000(agent-common),1001(agent-core)
 uid=1002(agent-test) gid=1004(agent-test) groups=1004(agent-test),1000(agent-common)
 
+$ getent group agent-common agent-core
 agent-common:x:1000:agent-admin,agent-dev,agent-test
 agent-core:x:1001:agent-admin,agent-dev
 ```
@@ -403,12 +426,14 @@ getfacl -p $AGENT_HOME/api_keys
 **결과**
 
 ```text
+$ ls -ld $AGENT_HOME $AGENT_HOME/* /var/log/agent-app
 drwxr-x---  1 agent-admin agent-common 46 Dec 14 12:54 /home/agent-admin/agent-app
 drwxrws---+ 1 agent-admin agent-core    0 Dec 14 12:54 /home/agent-admin/agent-app/api_keys
 drwxr-x---  1 agent-dev   agent-core    0 Dec 14 12:54 /home/agent-admin/agent-app/bin
 drwxrws---+ 1 agent-admin agent-common  0 Dec 14 12:54 /home/agent-admin/agent-app/upload_files
 drwxrws---+ 1 agent-admin agent-core    0 Dec 14 12:54 /var/log/agent-app
 
+$ getfacl -p $AGENT_HOME/api_keys
 # file: /home/agent-admin/agent-app/api_keys
 # owner: agent-admin
 # group: agent-core
@@ -440,13 +465,26 @@ rm $AGENT_HOME/upload_files/a.txt
 ```
 
 ```text
+$ su - agent-dev -c "echo hello > ...a.txt"                   (출력 없음 = 성공)
+
+$ su - agent-test -c "echo world >> ...a.txt && cat ...a.txt"
 hello
 world
+
+$ su - agent-dev -c "touch .../api_keys/t /var/log/agent-app/t && echo dev-write-OK; ..."
 dev-write-OK
+
+$ su - agent-test -c "ls $AGENT_HOME/api_keys"
 ls: cannot open directory '/home/agent-admin/agent-app/api_keys': Permission denied
+
+$ su - agent-test -c "ls /var/log/agent-app"
 ls: cannot open directory '/var/log/agent-app': Permission denied
+
+$ su - agent-test -c "touch /var/log/agent-app/t"
 touch: cannot touch '/var/log/agent-app/t': Permission denied
 ```
+
+긴 경로와 명령은 `...`으로 줄여 적었다.
 
 **판정: 정상.** `agent-dev`가 만든 공유 파일을 `agent-test`가 수정할 수 있다. 보안 폴더 두 곳은 `agent-dev`는 쓸 수 있고 `agent-test`는 모두 거부된다. 증거: [04_permissions.txt](docs/evidence/04_permissions.txt)(접근 시험 15개 항목)
 
@@ -502,18 +540,22 @@ su - agent-test -c 'cat $AGENT_KEY_PATH'
 **결과**
 
 ```text
+$ su - agent-admin -c 'env | grep ^AGENT_'
 AGENT_UPLOAD_DIR=/home/agent-admin/agent-app/upload_files
 AGENT_PORT=15034
 AGENT_KEY_PATH=/home/agent-admin/agent-app/api_keys/t_secret.key
 AGENT_HOME=/home/agent-admin/agent-app
 AGENT_LOG_DIR=/var/log/agent-app
 
+$ ls -l $AGENT_HOME/api_keys
 lrwxrwxrwx  1 agent-admin agent-core 12 Dec 14 12:54 secret.key -> t_secret.key
 -rw-rw----+ 1 agent-admin agent-core 19 Dec 14 12:54 t_secret.key
 
+$ su - agent-admin -c 'cat $AGENT_KEY_PATH; wc -l < $AGENT_KEY_PATH'
 agent_api_key_test
 1
 
+$ su - agent-test -c 'cat $AGENT_KEY_PATH'
 cat: /home/agent-admin/agent-app/api_keys/t_secret.key: Permission denied
 ```
 
@@ -557,6 +599,7 @@ ps -o user:12,pid,ppid,args -C agent-app-linux-x86
 **결과**
 
 ```text
+$ head -n 14 /tmp/app.log
 >>> Starting Agent Boot Sequence...
 [1/5] Checking User Account               [OK]
    ... Running as service user 'agent-admin' (uid=1000)
@@ -572,8 +615,10 @@ ps -o user:12,pid,ppid,args -C agent-app-linux-x86
 All Boot Checks Passed!
 Agent READY
 
+$ ss -tulnp | grep 15034
 tcp   LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*
 
+$ ps -o user:12,pid,ppid,args -C agent-app-linux-x86
 USER             PID    PPID COMMAND
 agent-admin      339     337 /home/agent-admin/agent-app/agent-app-linux-x86
 agent-admin      341     339 /home/agent-admin/agent-app/agent-app-linux-x86
@@ -631,11 +676,15 @@ su - agent-dev -c 'sudo -n /usr/sbin/ufw disable'
 **결과**
 
 ```text
+$ ls -l $AGENT_HOME/bin
 -rwxr-x--- 1 agent-dev agent-core  5698 Dec 14 12:54 log_retention.sh
 -rwxr-x--- 1 agent-dev agent-core 13576 Dec 14 12:54 monitor.sh
 -rwxr-x--- 1 agent-dev agent-core  7609 Dec 14 12:54 report.sh
 
+$ su - agent-test -c '$AGENT_HOME/bin/monitor.sh'
 -bash: line 1: /home/agent-admin/agent-app/bin/monitor.sh: Permission denied
+
+$ su - agent-dev -c 'sudo -n /usr/sbin/ufw disable'
 sudo: a password is required
 ```
 
@@ -829,9 +878,11 @@ rm -r /tmp/rot
 **결과**
 
 ```text
+$ ls -l /tmp/rot            (10MB 파일로 한 번 실행한 뒤)
 -rw-rw-r-- 1 agent-admin agent-admin 10485760 Dec 14 12:54 monitor.20261214-125456.log
 -rw-rw-r-- 1 agent-admin agent-admin       61 Dec 14 12:54 monitor.log
 
+$ ls /tmp/rot               (한도를 1바이트로 낮춰 12번 더 실행한 뒤)
 monitor.20261214-125501.log
 monitor.20261214-125502.log
 monitor.20261214-125503.log
@@ -842,6 +893,8 @@ monitor.20261214-125507.log
 monitor.20261214-125508.log
 monitor.20261214-125509.log
 monitor.log
+
+$ ls /tmp/rot | wc -l
 10
 ```
 
@@ -905,10 +958,17 @@ tail -n 3 /var/log/agent-app/monitor.log
 **결과** (`crontab -l`은 위에서 등록한 내용과 같아 생략)
 
 ```text
+$ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
 2026-12-14 12:55:09
 3
+
+$ sleep 130                 (출력 없음)
+
+$ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
 2026-12-14 12:57:19
 5
+
+$ tail -n 3 /var/log/agent-app/monitor.log
 [2026-12-14 12:54:48] PID:341 CPU:5.4% MEM:6.2% DISK_USED:1%
 [2026-12-14 12:56:02] PID:341 CPU:8.4% MEM:6.3% DISK_USED:1%
 [2026-12-14 12:57:03] PID:341 CPU:8.2% MEM:6.9% DISK_USED:1%
@@ -967,6 +1027,7 @@ $AGENT_HOME/bin/report.sh -f /tmp/sample.log -s "2026-02-25 13:59" -e "2026-02-2
 ```
 
 ```text
+$ $AGENT_HOME/bin/report.sh -f /tmp/sample.log
 ====== STATISTICS REPORT ======
 [CPU]
 Average : 18.1%
@@ -984,6 +1045,7 @@ Minimum : 23.0% at 2026-02-25 13:58:01
 Data Points: 3 samples
 Period     : 2026-02-25 13:58:01 ~ 2026-02-25 14:00:01
 
+$ $AGENT_HOME/bin/report.sh -f /tmp/sample.log -s "2026-02-25 13:59" -e "2026-02-25 13:59:30" | tail -n 3
 [Samples]
 Data Points: 1 samples
 Period     : 2026-02-25 13:59:01 ~ 2026-02-25 13:59:01
@@ -1036,20 +1098,29 @@ rm -r /tmp/ret'
 **결과**
 
 ```text
+$ $AGENT_HOME/bin/log_retention.sh; echo exit=$?        (첫 번째 실행)
 [INFO] 압축/이동: /tmp/ret/log/old8d.log -> /tmp/ret/archive/old8d.log.20261214-125720.gz
 [INFO] 삭제: /tmp/ret/archive/a31d.gz
 [INFO] 완료: 압축 1 건, 삭제 1 건
 exit=0
+
+$ ls /tmp/ret/log /tmp/ret/archive
 /tmp/ret/archive:
 a29d.gz
 old8d.log.20261214-125720.gz
 
 /tmp/ret/log:
 new6d.log
+
+$ $AGENT_HOME/bin/log_retention.sh; echo exit=$?        (두 번째 실행: 대상 없음)
 [INFO] 완료: 압축 0 건, 삭제 0 건
 exit=0
+
+$ AGENT_LOG_DIR=/nonexistent $AGENT_HOME/bin/log_retention.sh; echo exit=$?
 [2026-12-14 12:57:20] [WARNING] 로그 디렉토리가 없습니다: /nonexistent
 exit=1
+
+$ ARCHIVE_DIR=/root/archive $AGENT_HOME/bin/log_retention.sh; echo exit=$?
 [2026-12-14 12:57:20] [WARNING] 아카이브 디렉토리를 만들 수 없습니다: /root/archive
 exit=1
 ```
