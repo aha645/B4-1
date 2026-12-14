@@ -1,23 +1,70 @@
-# (1) 기본 한도(10MB) 경계: 10MB 파일에 한 줄이 추가되면 회전
+# logrotate 로그 회전 확인 (2026-12-14)
 
-$ ls -l /tmp/rot
-total 4
--rw-r--r-- 1 agent-admin agent-admin 10485760 Dec 12 20:06 monitor.20261212-200627.log
--rw-r--r-- 1 agent-admin agent-admin       61 Dec 12 20:06 monitor.log
+# (1) 설정 검사
+$ logrotate -d /etc/logrotate.d/agent-app
+rotating pattern: /var/log/agent-app/monitor.log  10485760 bytes (9 rotations)
+  log does not need rotating (log size is below the 'size' threshold)
+rotating pattern: /var/log/agent-app/agent_app.log  10485760 bytes (9 rotations)
+  log does not need rotating (log size is below the 'size' threshold)
+-rw-r--r-- 1 root root 1940 Dec 14 14:19 /etc/logrotate.d/agent-app
+
+# (2) 10MB 회전과 10개 유지(경로만 /tmp/rot 으로 바꿔 시험)
+[명령]
+install -d -o agent-admin -g agent-core -m 2770 /tmp/rot
+sed 's#/var/log/agent-app#/tmp/rot#' /etc/logrotate.d/agent-app > /tmp/rot.conf
+truncate -s 10M /tmp/rot/monitor.log
+chown agent-admin:agent-core /tmp/rot/monitor.log
+logrotate -s /tmp/rot.state /tmp/rot.conf
+ls -l /tmp/rot
+for i in $(seq 12); do truncate -s 10M /tmp/rot/monitor.log; sleep 1; logrotate -s /tmp/rot.state /tmp/rot.conf; done
+ls /tmp/rot
+ls /tmp/rot | wc -l
+rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
+
+[출력]
+total 0
+-rw-r--r-- 1 agent-admin agent-core 10485760 Dec 14 14:26 monitor.20261214-142616.log
+-rw-rw---- 1 agent-admin agent-core        0 Dec 14 14:26 monitor.log
+monitor.20261214-142620.log
+monitor.20261214-142621.log
+monitor.20261214-142622.log
+monitor.20261214-142623.log
+monitor.20261214-142624.log
+monitor.20261214-142625.log
+monitor.20261214-142626.log
+monitor.20261214-142627.log
+monitor.20261214-142628.log
+monitor.log
+10
+
 [PASS] 10MB 도달 시 회전
+[PASS] 13번 회전 후 현재 파일 포함 10개 유지
 
-# (2) 개수 제한: 한도를 100바이트로 낮춰 매번 회전시키며 13회 실행
+# (3) 앱이 열고 있는 agent_app.log: 회전 후에도 기록이 이어진다(copytruncate)
+-rw-rw----+ 1 agent-admin agent-core 10485760 Dec 14 14:26 /var/log/agent-app/agent_app.20261214-142628.log
+-rw-rw----+ 1 agent-admin agent-core      442 Dec 14 14:26 /var/log/agent-app/agent_app.log
+2026-12-14 14:26:38,645 [INFO] [CPU] Occupy core for 3s (Level 3)
 
-$ ls -l /tmp/rot
-total 40
--rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 20:06 monitor.20261212-200633.log
--rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 20:06 monitor.20261212-200634.log
--rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 20:06 monitor.20261212-200635.log
--rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 20:06 monitor.20261212-200636.log
--rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 20:06 monitor.20261212-200637.log
--rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 20:06 monitor.20261212-200638.log
--rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 20:06 monitor.20261212-200639.log
--rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 20:06 monitor.20261212-200641.log
--rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 20:06 monitor.20261212-200642.log
--rw-r--r-- 1 agent-admin agent-admin 61 Dec 12 20:06 monitor.log
-[PASS] 현재 파일 포함 10개 유지
+# (4) cron 자동 회전
+===== 8. cron 이 logrotate 를 자동 실행하는지 =====
+$ cat /etc/cron.d/agent-logrotate
+*/5 * * * * root /usr/sbin/logrotate /etc/logrotate.d/agent-app 2>>/var/log/agent-app/monitor_error.log
+
+# monitor.log 를 10MB 로 키운 뒤 손대지 않고 기다린다
+$ date '+%F %T'; ls -l /var/log/agent-app/monitor*.log
+2026-12-14 14:22:23
+-rw-rw----+ 1 agent-admin agent-core 10485760 Dec 14 14:22 /var/log/agent-app/monitor.log
+-rw-rw----+ 1 root        agent-core        0 Dec 14 14:20 /var/log/agent-app/monitor_error.log
+
+$ date '+%F %T'; ls -l /var/log/agent-app/monitor*.log; cat /var/log/agent-app/monitor.log; echo '-- 오류 로그'; grep -v 'ERROR' /var/log/agent-app/monitor_error.log | wc -l
+2026-12-14 14:26:05
+-rw-rw----+ 1 agent-admin agent-core 10485882 Dec 14 14:24 /var/log/agent-app/monitor.20261214-142501.log
+-rw-rw----+ 1 agent-admin agent-core      122 Dec 14 14:26 /var/log/agent-app/monitor.log
+-rw-rw----+ 1 root        agent-core        0 Dec 14 14:20 /var/log/agent-app/monitor_error.log
+[2026-12-14 14:25:02] PID:324 CPU:0.7% MEM:3.7% DISK_USED:1%
+[2026-12-14 14:26:03] PID:324 CPU:1.5% MEM:5.2% DISK_USED:1%
+-- 오류 로그
+0
+
+
+[PASS] 손대지 않아도 cron 이 회전

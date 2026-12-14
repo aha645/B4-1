@@ -107,7 +107,7 @@ docker exec agent-server /opt/agent-src/server/start.sh
 | 순서 | 스크립트 | 하는 일 | 같은 내용 |
 |---|---|---|---|
 | 1 | [1_config.sh](server/1_config.sh) | 계정, 폴더 권한, 키 파일, 앱과 스크립트 설치, 환경 변수, sudo, 방화벽 설정, 로그 보관 폴더 생성 | 2.2~2.7, 3.2 |
-| 2 | [2_cron.sh](server/2_cron.sh) | crontab 등록, cron 실행 | 2.10 |
+| 2 | [2_cron.sh](server/2_cron.sh) | logrotate 설정, crontab 등록, cron 실행 | 2.9, 2.10 |
 | 3 | [3_sshd.sh](server/3_sshd.sh) | SSH 설정, sshd 실행 | 2.1 |
 | 4 | [4_app.sh](server/4_app.sh) | `agent-app-linux-x86` 실행 | 2.6 |
 
@@ -235,7 +235,7 @@ root@127.0.0.1: Permission denied (publickey,password).
 
 **요구사항**
 
-- UFW와 firewalld 중 하나를 활성화한다. → **UFW**를 선택했다. Ubuntu의 기본 방화벽 도구이고, 포트 두 개만 여는 단순한 정책이라 명령이 짧은 UFW로 충분하다. firewalld는 RHEL 계열의 기본 도구로, 네트워크 구역(zone)마다 정책을 다르게 할 때 유리하다.
+- UFW와 firewalld 중 하나를 활성화한다. → **UFW**를 선택했다. Ubuntu의 기본 방화벽 도구이고, 포트 두 개만 여는 단순한 정책이라 명령이 짧은 UFW로 충분하다. firewalld는 RHEL 계열의 기본 도구로, 네트워크 구역(zone)마다 정책을 다르게 할 때 유리하다. firewalld를 쓸 때의 명령은 이 절 끝에 있다.
 - 들어오는 연결은 TCP 20022(SSH)와 TCP 15034(APP)만 허용한다.
 
 **설정 명령**
@@ -311,6 +311,15 @@ pkill -f 'sshd.*-p 8080'
 
 **판정: 정상.** `Status: active`이고 기본 정책이 `deny (incoming)`이며, 허용 규칙은 두 포트뿐이다. 8080은 서비스가 떠 있는데도 차단됐다. 증거: [02_firewall.txt](docs/evidence/02_firewall.txt)
 
+**firewalld를 쓴다면:** 같은 정책을 다음 명령으로 설정하고 확인한다. 이 과제에서는 UFW를 선택했으므로 실행하지 않았다. 두 도구를 함께 켜면 규칙이 충돌하므로 하나만 쓴다.
+
+| 할 일 | UFW(사용) | firewalld(참고) |
+|---|---|---|
+| 포트 허용 | `ufw allow 20022/tcp` | `firewall-cmd --permanent --add-port=20022/tcp` |
+| 적용 | `ufw --force enable` | `firewall-cmd --reload` |
+| 활성 상태 확인 | `ufw status` | `firewall-cmd --state` |
+| 허용 목록 확인 | `ufw status verbose` | `firewall-cmd --list-all` |
+
 참고로 UFW의 기본 규칙(`/etc/ufw/before.rules`)에는 로컬 네트워크 탐색용 UDP 멀티캐스트(5353, 1900) 허용이 들어 있다. 직접 연 포트가 아니며, TCP로 허용된 포트는 위의 두 개뿐이다.
 
 ### 2.3 계정과 그룹
@@ -322,6 +331,9 @@ pkill -f 'sshd.*-p 8080'
 | `agent-admin` | 운영/관리, cron 실행자 | ○ | ○ | 앱과 관제를 실행하고 키와 로그를 관리한다 |
 | `agent-dev` | 개발/운영, monitor.sh 작성자 | ○ | ○ | 스크립트를 고치고 로그로 장애를 분석한다 |
 | `agent-test` | QA/테스트 | ○ | ✕ | 공유 파일로 시험만 한다. 키와 로그는 필요 없다 |
+
+- **`agent-common`:** 협업 그룹. 공유 폴더 `upload_files`를 함께 읽고 쓴다.
+- **`agent-core`:** 운영 그룹. 키와 로그에 접근하고 관제 스크립트를 실행한다.
 
 **설정 명령**
 
@@ -486,6 +498,14 @@ touch: cannot touch '/var/log/agent-app/t': Permission denied
 
 긴 경로와 명령은 `...`으로 줄여 적었다.
 
+세 계정으로 모든 폴더를 확인한 결과를 정책의 이유와 함께 정리하면 다음과 같다([15_checks.txt](docs/evidence/15_checks.txt)).
+
+| 폴더 | admin | dev | test | 이렇게 정한 이유 |
+|---|---|---|---|---|
+| `upload_files` | 읽기/쓰기 | 읽기/쓰기 | 읽기/쓰기 | 협업 파일이므로 모두 쓴다 |
+| `api_keys` | 읽기/쓰기 | 읽기/쓰기 | **거부** | 시험에 키가 필요 없으므로 유출 경로를 줄인다 |
+| `/var/log/agent-app` | 읽기/쓰기 | 읽기/쓰기 | **거부** | 운영 기록의 변조를 막는다 |
+
 **판정: 정상.** `agent-dev`가 만든 공유 파일을 `agent-test`가 수정할 수 있다. 보안 폴더 두 곳은 `agent-dev`는 쓸 수 있고 `agent-test`는 모두 거부된다. 증거: [04_permissions.txt](docs/evidence/04_permissions.txt)(접근 시험 15개 항목)
 
 ### 2.5 환경 변수와 키 파일
@@ -634,11 +654,17 @@ agent-admin      341     339 /home/agent-admin/agent-app/agent-app-linux-x86
 
 `Agent READY`는 시작 준비가 끝났다는 뜻이고, 이어지는 `Agent listening at port 15034`부터 접속을 받는다. 그 뒤 반복되는 `Step Info`, `[CPU]`, `[Memory]` 줄은 앱이 부하를 올리고 내리는 정상 동작이다.
 
-앱은 부모와 자식 두 프로세스로 실행된다. 같은 환경 변수로 root가 실행하면 1단계에서 거부되는 것도 확인했다.
+앱은 부모와 자식 두 프로세스로 실행된다. 잘못된 조건에서는 해당 단계에서 멈추는 것도 확인했다([15_checks.txt](docs/evidence/15_checks.txt)).
 
 ```text
+(실패 1: root로 실행)
 [1/5] Checking User Account               [FAIL]
    >>> Error: Running as 'root' is forbidden.
+
+(실패 2: 키 경로를 디렉토리가 아닌 파일로 지정)
+[1/5] Checking User Account               [OK]
+[2/5] Verifying Environment Variables     [FAIL]
+   >>> Key Path Mismatch. Expected: /home/agent-admin/agent-app/api_keys
 ```
 
 **판정: 정상.** 5단계가 모두 `[OK]`이고 `Agent READY`가 나왔다. 실행 계정은 `agent-admin`이고 `0.0.0.0:15034`에서 LISTEN 중이다. 증거: [05_app.txt](docs/evidence/05_app.txt)
@@ -691,6 +717,14 @@ sudo: a password is required
 파일 크기는 실행 당시의 값이며, 이후 주석을 보완해 지금과 다르다.
 
 **판정: 정상.** `-rwxr-x---`는 750이고 소유자와 그룹이 요구사항과 같다. `agent-core`가 아닌 `agent-test`는 실행할 수 없고, 허용하지 않은 `ufw disable`은 거부된다. `agent-admin`의 실행은 2.8에서 확인한다. 증거: [04_permissions.txt](docs/evidence/04_permissions.txt)
+
+| 계정 | `monitor.sh`와의 관계 | 적용되는 권한(750) | 실행 | 수정 |
+|---|---|---|---|---|
+| `agent-dev` | 소유자. 스크립트 작성자 | 7 = `rwx` | 가능 | 가능 |
+| `agent-admin` | `agent-core` 그룹. **cron 실행 계정** | 5 = `r-x` | 가능 | 불가 |
+| `agent-test` | 그 외 | 0 = `---` | 불가 | 불가 |
+
+계정마다 직접 확인한 결과다([15_checks.txt](docs/evidence/15_checks.txt)).
 
 **만든 사람과 실행하는 사람의 분리:** 소유자 `agent-dev`만 스크립트를 고칠 수 있다(`rwx`). cron 실행 계정 `agent-admin`은 `agent-core` 그룹의 권한(`r-x`)으로 **실행만 하고 고치지는 못한다.** `agent-admin`으로 파일을 수정하거나 지우려고 하면 `Permission denied`로 거부된다. 실수나 무단 수정을 막는 장치이며 완전한 차단은 아니다. `agent-admin`은 상위 폴더 `$AGENT_HOME`의 소유자여서 `bin` 폴더 자체의 이름은 바꿀 수 있다.
 
@@ -797,6 +831,14 @@ exit=1
 | ○ | `127.0.0.1`만 | ✕ | 앱이 로컬 주소에만 바인딩됨 | `[OK]`, **감지 못 함** |
 | ○ | ○ | ✕ | 방화벽이 포트를 막음(2.2의 8080 시험) | `[OK]`, **감지 못 함** |
 
+접속이 안 될 때는 안쪽부터 바깥쪽으로 확인한다.
+
+1. **프로세스:** `pgrep -x agent-app-linux`. 없으면 앱을 다시 실행한다.
+2. **리슨:** `ss -tlnp | grep 15034`. 없으면 바인딩 실패다. 앱 로그에서 `Address already in use`를 찾고, 포트를 쓰는 다른 프로그램을 확인한다.
+3. **바인딩 주소:** 2번 결과가 `0.0.0.0`인지 `127.0.0.1`인지 본다. `127.0.0.1`이면 서버 안에서만 접속된다.
+4. **방화벽:** `ufw status`에 `15034/tcp ALLOW`가 있는지 본다.
+5. **외부 접속:** 다른 컴퓨터에서 접속해 본다. 1~4번이 정상인데 실패하면 중간 네트워크나 Docker의 포트 연결을 의심한다.
+
 방화벽은 바인딩을 막지 않는다. 막힌 포트도 서버 안에서는 LISTEN으로 보이므로, 마지막 두 경우는 다른 컴퓨터에서 접속해 봐야 알 수 있다.
 
 **(5) 프로세스 이상** – 앱을 종료해야 하므로 **3절까지 마친 뒤 마지막에** 실행한다. `SIGINT`는 Ctrl+C와 같은 신호다.
@@ -812,6 +854,16 @@ Checking process 'agent-app-linux-x86'... [FAIL]
 exit=1
 ```
 
+**사례 정리** – 위의 시험을 같은 형식으로 모으면 다음과 같다([15_checks.txt](docs/evidence/15_checks.txt)).
+
+| 사례 | 프로세스 | 포트 | 방화벽 | 종료 코드 | 운영자가 할 일 |
+|---|---|---|---|---|---|
+| 정상 | `[OK]` | `[OK]` | `[OK]` | 0 | 없음 |
+| 앱이 꺼짐 | `[FAIL]` | 점검 안 함 | 점검 안 함 | **1** | 바로 앱을 다시 실행한다 |
+| 포트가 닫힘 | `[OK]` | `[FAIL]` | 점검 안 함 | **1** | 포트 충돌과 앱 로그를 확인한다 |
+| 방화벽이 꺼짐 | `[OK]` | `[OK]` | `[WARNING]` | 0 | 서비스는 유지하고 방화벽을 켠다 |
+| 자원 초과 | `[OK]` | `[OK]` | `[OK]` | 0, `[WARNING]` | 계속되는지 추세를 본다 |
+
 **판정: 정상.** 프로세스나 포트에 이상이 있으면 `exit=1`로 끝난다. 방화벽과 자원 문제는 `[WARNING]`만 출력하고 `exit=0`으로 끝난다. 증거: [06_monitor.txt](docs/evidence/06_monitor.txt), [11_app_down.txt](docs/evidence/11_app_down.txt)
 
 컨테이너의 `/proc`은 Docker 가상머신 전체를 보여 주므로 CPU와 메모리 값은 컨테이너가 아닌 **가상머신 전체** 기준이다.
@@ -823,13 +875,51 @@ exit=1
 - `/var/log/agent-app/monitor.log`에 `[YYYY-MM-DD HH:MM:SS] PID:... CPU:..% MEM:..% DISK_USED:..%` 형식으로 기록한다.
 - 로그는 최대 10MB, 10개 파일을 유지한다.
 
-**설정 명령:** 없다. logrotate 대신 `monitor.sh` 안에 구현했다. 로그를 쓸 때마다 다음 순서로 처리한다.
+기록은 `monitor.sh`가, 용량 관리는 리눅스의 표준 회전 도구인 **logrotate**가 맡는다.
 
-1. **잠금:** `flock`으로 다른 실행이 끝나기를 기다린다(최대 10초).
-2. **판단:** 현재 크기 + 새 줄의 크기가 10MB(10485760바이트)를 넘는지 본다. 넘지 않으면 5번으로 간다.
-3. **회전:** `monitor.log`를 `monitor.<날짜-시각>.log`로 이름을 바꾼다.
-4. **정리:** 보관 파일이 9개를 넘으면 이름순으로 가장 오래된 것부터 지운다. 새로 만들 `monitor.log`를 더해 10개가 된다.
-5. **기록:** 새 줄을 `>>`로 추가한다. 회전했다면 새 파일이 만들어진다.
+**설정 명령**
+
+```bash
+install -o root -g root -m 644 /opt/agent-src/server/logrotate-agent-app.conf /etc/logrotate.d/agent-app
+cat > /etc/cron.d/agent-logrotate <<'EOF'
+*/5 * * * * root /usr/sbin/logrotate /etc/logrotate.d/agent-app 2>>/var/log/agent-app/monitor_error.log
+EOF
+chmod 644 /etc/cron.d/agent-logrotate
+```
+
+설치하는 [logrotate-agent-app.conf](server/logrotate-agent-app.conf)의 핵심은 다음과 같다.
+
+```text
+/var/log/agent-app/monitor.log {
+    su agent-admin agent-core
+    size 10M
+    rotate 9
+    missingok
+    notifempty
+    nocompress
+    dateext
+    dateformat .%Y%m%d-%H%M%S
+    extension .log
+    create 0660 agent-admin agent-core
+}
+```
+
+| 부분 | 이유 |
+|---|---|
+| `size 10M` | 파일이 10MB에 이르면 회전한다. 날짜와 관계없이 크기로만 판단한다 |
+| `rotate 9` | 회전된 파일을 9개 남긴다. 현재 파일을 더해 **최대 10개**다 |
+| `create 0660 ...` | 이름을 바꾼 뒤 같은 소유자와 권한으로 새 파일을 만든다 |
+| `su agent-admin agent-core` | root 대신 이 계정의 권한으로 처리한다. 로그 폴더에 그룹 쓰기 권한이 있어 이 설정이 필요하다 |
+| `dateext`, `dateformat`, `extension` | 이름을 `monitor.<날짜-시각>.log`로 만든다. 언제 회전했는지 알 수 있고 보존 정책의 `*.log` 대상에도 포함된다 |
+| `missingok`, `notifempty` | 파일이 없거나 비어 있으면 오류 없이 넘어간다 |
+| `nocompress` | 회전된 로그도 `report.sh`가 읽을 수 있게 둔다. 압축은 보존 정책이 한다 |
+| `*/5 * * * * root` | logrotate는 스스로 실행되지 않으므로 cron이 **5분마다** 실행한다. 기본 예약은 하루 한 번이라 급증에 늦다 |
+
+앱 로그 `agent_app.log`에도 같은 한도를 적용하되 `create` 대신 **`copytruncate`** 를 쓴다. 앱은 파일을 계속 열어 두므로 이름을 바꾸면 옛 파일에 계속 쓴다. `copytruncate`는 복사본을 만들고 원본을 비우므로 앱을 재시작하지 않아도 된다. 복사와 비우기 사이에 쓴 줄은 유실될 수 있다.
+
+**회전 순서:** 크기 확인 → `monitor.log`의 이름을 변경 → 새 `monitor.log` 생성 → 9개를 넘는 오래된 파일 삭제. `monitor.sh`는 실행할 때마다 파일을 새로 열므로 다음 기록부터 새 파일에 남는다.
+
+5분마다 확인하므로 10MB를 조금 넘을 수 있다. `monitor.log`는 1분에 약 60바이트씩 늘어 초과분은 수백 바이트 정도다.
 
 **확인 명령 – 형식**
 
@@ -860,53 +950,94 @@ tail -n 3 /var/log/agent-app/monitor.log
 | `>` | 기존 내용을 지우고 쓴다 | 1줄. 마지막 상태만 남아 변화를 알 수 없다 |
 | `>>` | 파일 끝에 추가한다 | 3줄. 변화를 비교할 수 있지만 계속 커지므로 회전이 필요하다 |
 
-**확인 명령 – 회전.** 실제 로그를 건드리지 않도록 `/tmp/rot`에서 시험한다. 10MB 파일을 만들어 한 번 실행하고, 이어서 한도를 1바이트로 낮춰 12번 더 실행한다(약 15초).
+같은 내용을 세 번 기록해 비교한 결과다.
+
+```text
+$ for i in 1 2 3; do echo "기록 $i" > /tmp/a.log; echo "기록 $i" >> /tmp/b.log; done
+
+$ cat /tmp/a.log            (> 로 기록)
+기록 3
+
+$ cat /tmp/b.log            (>> 로 기록)
+기록 1
+기록 2
+기록 3
+```
+
+**확인 명령 – 설정 검사.** `-d`는 실제로 회전하지 않고 어떻게 처리할지만 보여 준다.
 
 ```bash
-su - agent-admin -c '
-mkdir /tmp/rot
+logrotate -d /etc/logrotate.d/agent-app 2>&1 | grep -E 'rotating pattern|error|does not need'
+```
+
+```text
+rotating pattern: /var/log/agent-app/monitor.log  10485760 bytes (9 rotations)
+  log does not need rotating (log size is below the 'size' threshold)
+rotating pattern: /var/log/agent-app/agent_app.log  10485760 bytes (9 rotations)
+  log does not need rotating (log size is below the 'size' threshold)
+```
+
+**확인 명령 – 회전.** 실제 로그를 건드리지 않도록 같은 설정에서 경로만 `/tmp/rot`으로 바꿔 시험한다. 10MB 파일을 한 번 회전하고, 이어서 12번 더 반복한다(약 15초).
+
+```bash
+install -d -o agent-admin -g agent-core -m 2770 /tmp/rot
+sed 's#/var/log/agent-app#/tmp/rot#' /etc/logrotate.d/agent-app > /tmp/rot.conf
 truncate -s 10M /tmp/rot/monitor.log
-AGENT_LOG_DIR=/tmp/rot $AGENT_HOME/bin/monitor.sh > /dev/null
+chown agent-admin:agent-core /tmp/rot/monitor.log
+logrotate -s /tmp/rot.state /tmp/rot.conf
 ls -l /tmp/rot
-for i in $(seq 12); do AGENT_LOG_DIR=/tmp/rot MAX_BYTES=1 $AGENT_HOME/bin/monitor.sh > /dev/null; done
+for i in $(seq 12); do truncate -s 10M /tmp/rot/monitor.log; sleep 1; logrotate -s /tmp/rot.state /tmp/rot.conf; done
 ls /tmp/rot
 ls /tmp/rot | wc -l
-rm -r /tmp/rot
-'
+rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
 ```
+
+`-s`는 시험용 상태 파일을 따로 써서 실제 회전 기록과 섞이지 않게 한다.
 
 **결과**
 
 ```text
-$ ls -l /tmp/rot            (10MB 파일로 한 번 실행한 뒤)
--rw-rw-r-- 1 agent-admin agent-admin 10485760 Dec 14 12:54 monitor.20261214-125456.log
--rw-rw-r-- 1 agent-admin agent-admin       61 Dec 14 12:54 monitor.log
+$ ls -l /tmp/rot            (10MB 파일을 한 번 회전한 뒤)
+-rw-r--r-- 1 agent-admin agent-core 10485760 Dec 14 14:26 monitor.20261214-142616.log
+-rw-rw---- 1 agent-admin agent-core        0 Dec 14 14:26 monitor.log
 
-$ ls /tmp/rot               (한도를 1바이트로 낮춰 12번 더 실행한 뒤)
-monitor.20261214-125501.log
-monitor.20261214-125502.log
-monitor.20261214-125503.log
-monitor.20261214-125504.log
-monitor.20261214-125505.log
-monitor.20261214-125506.log
-monitor.20261214-125507.log
-monitor.20261214-125508.log
-monitor.20261214-125509.log
+$ ls /tmp/rot               (12번 더 회전한 뒤)
+monitor.20261214-142620.log
+monitor.20261214-142621.log
+monitor.20261214-142622.log
+monitor.20261214-142623.log
+monitor.20261214-142624.log
+monitor.20261214-142625.log
+monitor.20261214-142626.log
+monitor.20261214-142627.log
+monitor.20261214-142628.log
 monitor.log
 
 $ ls /tmp/rot | wc -l
 10
 ```
 
-**판정: 정상.** 로그 형식이 요구사항과 같다. 10MB(10485760바이트) 파일은 새 이름으로 넘어가고 새 `monitor.log`에 기록됐다. 13번 실행한 뒤에도 파일은 10개다. 증거: [08_rotation.txt](docs/evidence/08_rotation.txt)
+**cron이 자동으로 회전하는지도 확인했다.** 실제 `monitor.log`를 10MB로 키우고 손대지 않은 결과, 14:25에 회전되고 새 파일에 기록이 이어졌다.
+
+```text
+$ ls -l /var/log/agent-app/monitor*.log          (14:22, 회전 전)
+10485760 Dec 14 14:22 monitor.log
+
+$ ls -l /var/log/agent-app/monitor*.log          (14:26, 회전 후)
+10485882 Dec 14 14:24 monitor.20261214-142501.log
+     122 Dec 14 14:26 monitor.log
+```
+
+**판정: 정상.** 로그 형식이 요구사항과 같다. 10MB(10485760바이트)에서 회전하고, 13번 회전한 뒤에도 파일은 10개다. 회전은 cron이 자동으로 실행한다. 증거: [08_rotation.txt](docs/evidence/08_rotation.txt)
 
 **크기 기준 회전과 시간 기준 보존의 차이:** 막으려는 문제가 달라 둘 다 필요하다.
 
-| | 회전(`monitor.sh`) | 보존 정책(`log_retention.sh`, 3.2) |
+| | 회전(logrotate, 2.9) | 보존 정책(`log_retention.sh`, 3.2) |
 |---|---|---|
 | 기준 | 크기: 10MB, 10개 | 시간: 7일 압축, 30일 삭제 |
-| 실행 시점 | 로그를 쓸 때마다 | 매일 03:10 |
-| 대상 | `monitor.log`만 | 로그 폴더의 모든 `*.log` |
+| 설정 | `server/logrotate-agent-app.conf` | `bin/log_retention.sh` |
+| 실행 시점 | 5분마다 | 매일 03:10 |
+| 대상 | `monitor.log`, `agent_app.log` | 로그 폴더의 모든 `*.log` |
 | 막는 문제 | 갑자기 늘어난 로그 | 조금씩 쌓인 오래된 로그 |
 
 ### 2.10 cron 자동 실행
@@ -920,6 +1051,7 @@ $ ls /tmp/rot | wc -l
 |---|---|---|
 | **`agent-admin`** | **매분** | `monitor.sh` |
 | `agent-admin` | 매일 03:10 | `log_retention.sh`(보너스 2) |
+| `root`(처리는 `agent-admin` 권한) | 5분마다 | logrotate(2.9) |
 
 **설정 명령**
 
@@ -1148,17 +1280,19 @@ exit=1
 | 9 | 프로세스·포트 이상 시 `exit 1` | 두 경우 모두 `exit=1` | ☑ 정상 | [2.8](#28-monitorsh-동작) | [06_monitor.txt](docs/evidence/06_monitor.txt), [11_app_down.txt](docs/evidence/11_app_down.txt) |
 | 10 | 방화벽·자원 경고 후 계속 진행 | `[WARNING]`, `exit=0` | ☑ 정상 | [2.8](#28-monitorsh-동작) | [06_monitor.txt](docs/evidence/06_monitor.txt) |
 | 11 | monitor.log 기록 형식 | 지정 형식과 일치 | ☑ 정상 | [2.9](#29-로그-기록과-용량-관리) | [07_cron.txt](docs/evidence/07_cron.txt) |
-| 12 | 로그 10MB/10개 유지 | 10MB에서 회전, 13회 실행 후 10개 | ☑ 정상 | [2.9](#29-로그-기록과-용량-관리) | [08_rotation.txt](docs/evidence/08_rotation.txt) |
+| 12 | 로그 10MB/10개 유지 | logrotate가 10MB에서 회전, 13회 회전 후 10개 | ☑ 정상 | [2.9](#29-로그-기록과-용량-관리) | [08_rotation.txt](docs/evidence/08_rotation.txt) |
 | 13 | cron 매분 자동 실행 | 130초 동안 2줄 증가 | ☑ 정상 | [2.10](#210-cron-자동-실행) | [07_cron.txt](docs/evidence/07_cron.txt) |
 | B1 | 보너스 1: 요약 리포트 | 손계산과 일치, 구간 지정 동작 | ☑ 정상 | [3.1](#31-reportsh--요약-리포트) | [09_report.txt](docs/evidence/09_report.txt) |
 | B2 | 보너스 2: 로그 보존 정책 | 7일·30일 경계, 예외 처리 확인 | ☑ 정상 | [3.2](#32-log_retentionsh--로그-보존-정책) | [10_retention.txt](docs/evidence/10_retention.txt) |
 
 증거 파일은 다음과 같이 얻었다.
 
-- **01~11번:** 2026-12-12에 같은 설정을 스크립트로 적용한 컨테이너
+- **01~11번(08번 제외):** 2026-12-12에 같은 설정을 스크립트로 적용한 컨테이너
+- **[08_rotation.txt](docs/evidence/08_rotation.txt):** 2026-12-14에 logrotate로 바꾼 뒤 다시 확인한 기록
 - **[12_restart.txt](docs/evidence/12_restart.txt):** 2026-12-14에 컨테이너를 재시작한 뒤 `start.sh`로 복구한 기록
 - **[13_manual_steps.txt](docs/evidence/13_manual_steps.txt):** 2026-12-14에 설정 전 상태로 시작한 시험용 컨테이너(`b4-practice`)에서 2절과 3절의 명령을 차례로 실행한 기록
 - **[14_review.txt](docs/evidence/14_review.txt):** 2026-12-14에 시험용 컨테이너에서 명령 비교, 리슨 실패, nginx 전환, 로그 급증 대응을 확인한 기록
+- **[15_checks.txt](docs/evidence/15_checks.txt):** 2026-12-14에 시험용 컨테이너에서 SSH, 부트 성공과 실패, 관제 사례, 권한, cron, 자동 회전을 항목별로 확인한 기록
 
 ## 5. 자동화 스크립트 소스코드
 
@@ -1200,7 +1334,17 @@ exit=1
 
 CPU를 두 번 읽는 이유는 `/proc/stat`이 부팅 이후의 누적값이기 때문이다. 1초 사이에 늘어난 양을 비교해야 현재 사용률이 나온다. 메모리는 필요하면 바로 비울 수 있는 캐시를 사용량에서 빼기 위해 `MemAvailable`을 기준으로 계산한다.
 
-로그 기록은 `flock`으로 잠근다. cron과 수동 실행이 겹쳐도 한 번에 하나만 회전하고 기록한다(최대 10초 대기).
+로그는 `>>`로 파일 끝에 추가만 한다. 용량 관리는 `monitor.sh`가 아니라 logrotate가 맡는다(2.9).
+
+회전을 스크립트에 직접 구현하지 않고 logrotate를 쓴 이유는 다음과 같다.
+
+| | logrotate | 스크립트에 직접 구현 |
+|---|---|---|
+| 검증 | 대부분의 리눅스 서버가 쓰는 표준 도구 | 오류 처리까지 직접 만들고 시험해야 한다 |
+| 설정 변경 | 설정 파일의 숫자만 바꾼다 | 코드를 고쳐야 한다 |
+| 다른 로그에 적용 | 설정 블록을 추가한다. `agent_app.log`도 이렇게 처리했다 | 로그마다 코드가 필요하다 |
+| 역할 | 관제와 용량 관리가 분리된다 | 관제 스크립트가 두 가지 일을 한다 |
+| 단점 | cron 주기 사이에는 한도를 조금 넘을 수 있다 | 쓸 때마다 확인할 수 있다 |
 
 ### 5.1 명령을 선택한 이유
 
@@ -1252,7 +1396,17 @@ $ pgrep -n -x agent-app-linux
 | 방화벽 | 15034/tcp | 80/tcp, 443/tcp | `ufw allow` (2.2) |
 | 자동 실행 | crontab의 변수 | 위 변수를 추가 | crontab (2.10) |
 
-실제로 nginx를 설치해 확인했다.
+적용은 다음 순서로 한다.
+
+1. **웹 서버 확인:** `pgrep -x nginx`, `ss -tln`으로 프로세스 이름과 포트를 확인한다.
+2. **방화벽:** `ufw allow 80/tcp`, `ufw allow 443/tcp`
+3. **로그 폴더:** `/var/log/web-monitor`를 만들고 `agent-admin`이 쓸 수 있게 한다(2.4).
+4. **수동 실행:** 아래 명령처럼 변수를 바꿔 실행하고 `exit=0`인지 본다.
+5. **임계값:** 며칠 동안 수집한 값으로 정한다.
+6. **자동 실행:** crontab에 변수를 적고 등록한다(2.10).
+7. **로그 회전:** logrotate 설정에 새 로그 경로를 추가한다(2.9).
+
+실제로 nginx를 설치해 4번을 확인했다.
 
 ```bash
 su - agent-admin -c 'APP_NAME=nginx AGENT_PORT=80 AGENT_LOG_DIR=/var/log/web-monitor CPU_LIMIT=70 MEM_LIMIT=80 $AGENT_HOME/bin/monitor.sh; echo exit=$?'
@@ -1274,7 +1428,7 @@ nginx를 끄면 `process 'nginx' is not running`과 함께 `exit=1`로 끝난다
 - **포트는 한 번에 하나만 점검한다.** 80과 443을 모두 보려면 로그 폴더를 나눠 두 번 실행하거나 스크립트를 고쳐야 한다.
 - **포트가 열려 있어도 오류 페이지를 줄 수 있다.** 웹 서버는 `curl -fsS http://127.0.0.1/`처럼 실제 응답까지 확인하는 점검을 추가하는 것이 좋다.
 - **PID가 바뀌어도 장애가 아닐 수 있다.** 가장 나중에 생긴 작업 프로세스를 기록하므로, nginx 설정을 다시 읽으면(reload) PID가 바뀐다.
-- **웹 서버 자체의 로그는 별도로 관리한다.** 접속 로그(`/var/log/nginx/access.log`)는 `monitor.sh`의 회전 대상이 아니므로 logrotate로 관리한다.
+- **웹 서버 자체의 로그는 별도로 관리한다.** 접속 로그(`/var/log/nginx/access.log`)는 이 구성의 회전 대상이 아니다. Ubuntu의 nginx 패키지가 설치하는 별도의 logrotate 설정으로 관리한다.
 
 ### 5.3 로그가 급증할 때의 대응
 
@@ -1285,6 +1439,16 @@ nginx를 끄면 `process 'nginx' is not running`과 함께 `exit=1`로 끝난다
 | **단기**(지금 바로) | 공간 확보 | 원인 파일을 찾고, 보관된 로그를 지우고, 쓰는 중인 로그는 비운다 |
 | **중기**(며칠 안) | 재발 방지 | 로그가 늘어난 원인을 고치고 회전·압축·보존 정책을 조정한다 |
 | **상시**(계속) | 조기 발견 | 디스크 사용률과 로그 크기를 점검해 가득 차기 전에 알아챈다 |
+
+| 대응 | 자동화 | 실행 기준 |
+|---|---|---|
+| 디스크 사용률 기록 | 자동(`monitor.sh`) | 매분 |
+| 80% 초과 경고 | 일부만 자동. 화면에만 출력되고 알림은 없다 | 실행할 때마다 |
+| 크기 기준 회전과 오래된 파일 삭제 | 자동(logrotate) | 5분마다, 10MB 이상, 10개 초과 |
+| 압축과 보관 파일 삭제 | 자동(`log_retention.sh`) | 매일 03:10, 7일과 30일 |
+| 급증 원인 파악, 쓰는 중인 로그 비우기 | **수동** | 80%를 넘었거나 급격히 오를 때 |
+
+로그를 비우는 작업을 자동화하지 않은 이유는, 급증한 로그가 장애 원인을 찾을 단서일 수 있어 사람이 확인하고 지워야 하기 때문이다.
 
 **단기 – 공간 확보**
 
@@ -1315,9 +1479,9 @@ ls: cannot access '/tmp/big.log': No such file or directory
 | 할 일 | 이 프로젝트에서 |
 |---|---|
 | 원인 제거 | 같은 오류가 반복되면 그 오류를 고치고, 필요 이상으로 자세한 로그는 줄인다 |
-| 크기 기준 회전 | `monitor.log`는 10MB × 10개로 최대 약 100MB다. 더 줄이려면 `MAX_BYTES`, `MAX_FILES`를 낮춘다 |
+| 크기 기준 회전 | `monitor.log`는 10MB × 10개로 최대 약 100MB다. 더 줄이려면 logrotate 설정의 `size`와 `rotate`를 낮춘다 |
 | 시간 기준 보존 | `log_retention.sh`의 7일 압축, 30일 삭제(3.2). 더 빨리 쌓이면 기간을 줄인다 |
-| 회전 대상 추가 | `agent_app.log`는 아직 회전하지 않는다(8절). 급증하면 logrotate의 `copytruncate`를 적용한다 |
+| 회전 주기 | 5분마다 확인한다. 5분 안에 디스크를 채울 만큼 빠르게 늘면 주기를 1분으로 줄인다 |
 | 저장 공간 분리 | 로그를 별도 파티션에 두면 가득 차도 시스템 전체에는 영향이 없다 |
 
 **상시 – 모니터링**
@@ -1352,9 +1516,10 @@ awk -F'DISK_USED:' '{sub(/%/,"",$2); if ($2+0 > 80) print}' /var/log/agent-app/m
 ├── server/               2절의 명령을 모아 둔 스크립트(선택, 1.3)
 │   ├── start.sh               아래 4개를 순서대로 호출
 │   ├── 1_config.sh            계정, 권한, 환경 변수, 방화벽 설정
-│   ├── 2_cron.sh              crontab 등록, cron 실행
+│   ├── 2_cron.sh              logrotate 설정, crontab 등록, cron 실행
 │   ├── 3_sshd.sh              SSH 설정, sshd 실행
-│   └── 4_app.sh               앱 실행
+│   ├── 4_app.sh               앱 실행
+│   └── logrotate-agent-app.conf   로그 회전 설정(10MB, 10개)
 └── docs/
     ├── 예상질문_답변.md          예상 질문과 답변
     └── evidence/              실행 결과 원본(4절)
@@ -1479,7 +1644,7 @@ docker exec -it agent-server su - agent-admin
 
 ## 8. 알려진 한계
 
-- 앱이 직접 쓰는 `agent_app.log`는 10MB 회전 대상이 아니다(과제 요구는 `monitor.log`). 앱 실행 중에는 계속 커지며 하루 약 4MB로 추정된다.
+- logrotate는 5분마다 확인하므로 그사이에는 10MB를 넘을 수 있다. `agent_app.log`는 `copytruncate` 방식이라 회전하는 순간의 줄이 유실될 수 있다(2.9).
 - 컨테이너를 지워도 로그는 Docker 볼륨에 남는다. 로그까지 지우려면 `docker-compose down -v`를 쓴다.
 - 앱이 죽어도 자동으로 다시 띄우지 않는다. monitor.sh의 역할은 감지와 기록까지이며, 복구하려면 2.6의 실행 명령이나 1.3의 `4_app.sh`를 실행한다.
 - cron으로 실행할 때는 `[WARNING]` 문구가 저장되지 않고 알림도 가지 않는다. 수치는 `monitor.log`에 남는다(5.3).

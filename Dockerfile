@@ -30,6 +30,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 #     cron             정해진 시각에 명령 자동 실행
 #     iproute2         ss (포트 상태 확인)
 #     iptables         ufw 가 내부에서 사용하는 방화벽 도구
+#     logrotate        로그 회전(크기가 커진 로그를 나눠 보관)
 #     openssh-client   ssh, ssh-keygen (접속 시험, 키 생성)
 #     openssh-server   sshd (SSH 서버)
 #     procps           ps, pgrep, pkill (프로세스 확인)
@@ -46,7 +47,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 #                                 안에서 ssh-keygen -A 로 만든다(README 2.1).
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
-      acl cron iproute2 iptables openssh-client openssh-server procps psmisc sudo tzdata ufw \
+      acl cron iproute2 iptables logrotate openssh-client openssh-server procps psmisc sudo tzdata ufw \
  && rm -rf /var/lib/apt/lists/* \
  && ln -sf /usr/share/zoneinfo/Asia/Seoul /etc/localtime \
  && echo Asia/Seoul > /etc/timezone \
@@ -56,7 +57,7 @@ RUN apt-get update \
 # 복사에서 제외할 파일은 .dockerignore 에 적는다.
 #   app/     제공 앱 바이너리
 #   bin/     monitor.sh, report.sh 등 운영 스크립트
-#   server/  README 2절의 명령을 모아 둔 스크립트(선택)
+#   server/  README 2절의 명령을 모아 둔 스크립트(선택), logrotate 설정 파일
 #
 # 실제 위치($AGENT_HOME)가 아니라 /opt/agent-src 에 "원본"으로 보관한다. 파일은 두 단계로 옮겨진다.
 #   [빌드할 때]  프로젝트의 app/, bin/, server/ -> /opt/agent-src/   (아래의 COPY)

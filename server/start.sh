@@ -19,7 +19,7 @@ cd "$(dirname "$0")"
 echo "[1/4] 계정, 권한, 방화벽 설정"
 ./1_config.sh
 
-echo "[2/4] crontab 등록, cron 실행"
+echo "[2/4] logrotate 설정, crontab 등록, cron 실행"
 ./2_cron.sh
 
 echo "[3/4] SSH 설정, sshd 실행"
