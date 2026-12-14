@@ -1,33 +1,44 @@
-$ docker restart agent-server
-[PASS] 재시작 후 앱 자동 기동
-====== SYSTEM MONITOR RESULT ======
+# 컨테이너 재시작 후 상태와 start.sh 복구 기록 (2026-12-14, 시험용 컨테이너)
 
-[HEALTH CHECK]
-Checking process 'agent-app-linux-x86'... [OK] (PID: 392)
+# (1) 재시작 직후: 계정은 남아 있지만 방화벽, cron, 앱, sshd 는 꺼져 있다
+$ docker restart
+$ ps -eo user:12,args; ufw status; id agent-dev
+USER         COMMAND
+root         /sbin/docker-init -- sleep infinity
+root         sleep infinity
+Status: inactive
+uid=1001(agent-dev) gid=1003(agent-dev) groups=1003(agent-dev),1000(agent-common),1001(agent-core)
+
+# (2) start.sh 를 두 번 실행: 프로그램이 중복 실행되지 않는다
+$ /opt/agent-src/server/start.sh   (두 번)
+$ ps -eo user:12,pid,args; ss -tlnp; ufw status; monitor.sh; docker logs
+[1/4] 계정, 권한, 방화벽 설정
+[2/4] crontab 등록, cron 실행
+[3/4] SSH 설정, sshd 실행
+[4/4] agent-app-linux-x86 실행
+[INFO] 완료: 앱의 시작 과정은 호스트에서 docker logs agent-server 로 확인한다
+[INFO] 완료: 앱의 시작 과정은 호스트에서 docker logs agent-server 로 확인한다
+USER             PID COMMAND
+root               1 /sbin/docker-init -- sleep infinity
+root               6 sleep infinity
+root             400 cron
+root             409 sshd: /usr/sbin/sshd [listener] 0 of 10-100 startups
+root             412 runuser -l agent-admin -c          cd "$AGENT_HOME" &&         exec env --default-signal=INT,QUIT AGENT_KEY_PATH="$AGENT_HOME/api_keys" "$AGENT_HOME/agent-app-linux-x86"     
+agent-admin      413 /home/agent-admin/agent-app/agent-app-linux-x86
+agent-admin      415 /home/agent-admin/agent-app/agent-app-linux-x86
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                       
+LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*                                 
+LISTEN 0      128          0.0.0.0:20022      0.0.0.0:*    users:(("sshd",pid=409,fd=3))
+LISTEN 0      4096      127.0.0.11:45815      0.0.0.0:*                                 
+LISTEN 0      128             [::]:20022         [::]:*    users:(("sshd",pid=409,fd=4))
+Status: active
+Checking process 'agent-app-linux-x86'... [OK] (PID: 415)
 Checking port 15034... [OK]
 Checking firewall... [OK] (active)
-
-[RESOURCE MONITORING]
-CPU Usage : 1.8%
-MEM Usage : 3.8%
-DISK Used : 1%
-
-
-====== STATISTICS REPORT ======
-[CPU]
-Average : 3.5%
-Maximum : 67.6% at 2026-12-12 15:48:02
-Minimum : 0.0% at 2026-12-12 17:49:02
-[Memory]
-Average : 5.2%
-Maximum : 17.6% at 2026-12-12 15:48:06
-Minimum : 3.2% at 2026-12-12 18:05:02
-[Disk]
-Average : 1.0%
-Maximum : 1.0% at 2026-12-12 15:46:02
-Minimum : 1.0% at 2026-12-12 15:46:02
-[Samples]
-Data Points: 279 samples
-Period     : 2026-12-12 15:46:02 ~ 2026-12-12 20:07:58
-
-[INFO] Log appended: /var/log/agent-app/monitor.log
+exit=0
+[1/5] Checking User Account               [OK]
+[2/5] Verifying Environment Variables     [OK]
+[3/5] Checking Required Files             [OK]
+[4/5] Checking Port Availability          [OK]
+[5/5] Verifying Log Permission            [OK]
+Agent READY

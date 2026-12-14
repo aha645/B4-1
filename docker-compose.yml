@@ -3,7 +3,7 @@
 # Dockerfile 이 이미지를 "만드는" 방법이라면, 이 파일은 그 이미지를 "실행하는" 방법이다.
 # 포트, 볼륨, 권한처럼 docker run 에 길게 붙여야 할 옵션을 모아 두어 명령이 짧아진다.
 #
-#   docker-compose up -d --build   빌드하고 백그라운드로 실행
+#   docker-compose up -d --build   빌드하고 백그라운드로 실행(설정 전 상태로 대기)
 #   docker-compose ps              상태 확인
 #   docker-compose down            컨테이너 삭제(볼륨의 로그는 유지)
 #
@@ -16,8 +16,8 @@ name: b4-1
 services:
   agent-server:                          # 서비스 이름
     # 현재 폴더(.)의 Dockerfile 로 이미지를 빌드한다. app/, bin/, server/ 는 이미지 안의
-    # /opt/agent-src/ 에 원본으로 복사되고, 컨테이너가 시작될 때 setup.sh 가 app/ 과 bin/ 을
-    # $AGENT_HOME 에 설치한다. 따라서 스크립트를 고치면 --build 로 다시 빌드해야 반영된다.
+    # /opt/agent-src/ 에 원본으로 복사된다. 컨테이너는 설정 없이 대기만 하고, $AGENT_HOME 에
+    # 설치하는 것은 들어가서 직접 한다(README 2절). 스크립트를 고치면 --build 로 다시 빌드해야 반영된다.
     # (바로 복사하지 않는 이유는 Dockerfile 의 COPY 설명 참고)
     build: .
     image: agent-server:b4-1             # 빌드한 이미지에 붙일 이름:태그

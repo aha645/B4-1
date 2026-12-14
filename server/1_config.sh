@@ -1,14 +1,13 @@
 #!/usr/bin/env bash
 #
-# setup.sh - 서버 초기 설정
-#   entrypoint.sh 가 컨테이너를 시작할 때마다 root 로 실행한다.
-#   이미 설정된 상태에서 다시 실행해도 결과가 같도록 작성했다(멱등성).
+# 1_config.sh - 계정, 권한, 방화벽 설정
+#   README 2.2~2.7, 3.2 의 설정 명령을 모은 것이다. root 로 실행하며, 다시 실행해도 결과가 같다.
+#   다른 스크립트가 여기서 만든 계정과 폴더를 쓰므로 가장 먼저 실행한다.
 #
 # 설정 순서
-#   1. SSH(포트, root 차단)      5. 환경 변수
-#   2. 그룹과 계정               6. sudo 권한
-#   3. 디렉토리, 권한, ACL       7. 방화벽(UFW)
-#   4. 키 파일, 앱, 스크립트     8. cron
+#   1. 그룹과 계정               4. 환경 변수
+#   2. 디렉토리, 권한, ACL       5. sudo 권한
+#   3. 키 파일, 앱, 스크립트     6. 방화벽(UFW)
 #
 # 자주 나오는 문법
 #   A || B               A 가 실패했을 때만 B 실행
@@ -19,26 +18,16 @@
 # -e 명령이 실패하면 중단 / -u 정의하지 않은 변수 사용 시 중단 / pipefail 파이프 안의 실패도 감지
 set -euo pipefail
 
+# 새 파일과 폴더를 소유자만 수정할 수 있게 한다. docker exec 의 umask 는 0000 일 수 있다.
+umask 022
+
 # 자주 쓰는 경로
 SRC=/opt/agent-src                                      # Dockerfile 이 복사해 둔 원본
 AGENT_HOME=/home/agent-admin/agent-app                  # 앱의 기준 폴더
 LOG_DIR=/var/log/agent-app                              # 앱과 monitor.sh 의 로그
 ARCHIVE_DIR=/var/log/monitor/agent-app/archive          # 압축한 오래된 로그(보너스 2)
 
-### 1. SSH: 포트 20022, root 원격 로그인 차단
-# Ubuntu 의 sshd_config 는 맨 앞에서 sshd_config.d/*.conf 를 읽고, 같은 항목은 먼저 읽은 값이
-# 적용된다. 그래서 원본을 고치지 않고 별도 파일로 바꿀 수 있다.
-#   PermitRootLogin no : 비밀번호든 키든 root 의 원격 로그인을 모두 거부한다.
-cat > /etc/ssh/sshd_config.d/00-agent.conf <<'EOF'
-Port 20022
-PermitRootLogin no
-EOF
-chmod 644 /etc/ssh/sshd_config.d/00-agent.conf          # 소유자만 수정, 나머지는 읽기
-ssh-keygen -A >/dev/null                                # 서버 키가 없으면 만든다(있으면 그대로 둔다)
-mkdir -p /run/sshd                                      # sshd 가 실행될 때 필요한 폴더
-sshd -t                                                 # 설정 문법 검사. 오류가 있으면 여기서 중단된다
-
-### 2. 그룹 / 계정
+### 1. 그룹 / 계정
 #   agent-common : admin, dev, test  (협업용 공유 폴더)
 #   agent-core   : admin, dev        (API 키, 로그)
 # groupadd -f : 그룹이 이미 있어도 오류로 처리하지 않는다.
@@ -54,7 +43,7 @@ usermod -aG agent-common,agent-core agent-admin
 usermod -aG agent-common,agent-core agent-dev
 usermod -aG agent-common            agent-test          # agent-core 에는 넣지 않는다
 
-### 3. 디렉토리 / 권한 / ACL
+### 2. 디렉토리 / 권한 / ACL
 # 권한 숫자: 소유자, 그룹, 그 외 순서이며 읽기 4 + 쓰기 2 + 실행 1. 750 = rwx r-x ---
 # 디렉토리의 실행 권한(x)은 "안으로 들어갈 수 있음"을 뜻한다.
 
@@ -83,7 +72,7 @@ share_dir agent-core   "$LOG_DIR"                       # 보안: admin, dev 만
 install -d -m 755 /var/log/monitor /var/log/monitor/agent-app
 share_dir agent-core   "$ARCHIVE_DIR"
 
-### 4. 키 파일, 앱, 스크립트
+### 3. 키 파일, 앱, 스크립트
 # 키 파일이 없을 때만 만든다. 값은 과제가 지정한 시험용 문자열이다.
 # 실제 서비스의 키라면 코드에 적지 않고 별도로 전달해야 한다.
 KEY="$AGENT_HOME/api_keys/t_secret.key"
@@ -104,7 +93,7 @@ for s in monitor.sh report.sh log_retention.sh; do
     install -o agent-dev -g agent-core -m 750 "$SRC/bin/$s" "$AGENT_HOME/bin/$s"
 done
 
-### 5. 환경 변수(모든 로그인 셸)
+### 4. 환경 변수(모든 로그인 셸)
 # /etc/profile.d 의 .sh 파일은 로그인할 때 자동으로 읽힌다.
 # export 가 있어야 셸에서 실행한 프로그램에도 값이 전달된다.
 # \$AGENT_HOME 은 여기서 바꾸지 않고 글자 그대로 써서, 로그인할 때 값으로 바뀌게 한다.
@@ -117,7 +106,7 @@ export AGENT_LOG_DIR=$LOG_DIR
 EOF
 chmod 644 /etc/profile.d/agent-app.sh
 
-### 6. 최소 권한 sudo: agent-core 는 방화벽 "조회" 명령 하나만 허용
+### 5. 최소 권한 sudo: agent-core 는 방화벽 "조회" 명령 하나만 허용
 # monitor.sh 가 방화벽 상태를 확인하려면 root 권한이 필요하다.
 #   %agent-core  agent-core 그룹 전체      ALL=(root)  모든 호스트에서 root 로
 #   NOPASSWD:    비밀번호 없이             그 뒤       허용할 명령(인자까지 정확히 같아야 한다)
@@ -125,7 +114,7 @@ echo '%agent-core ALL=(root) NOPASSWD: /usr/sbin/ufw status' > /etc/sudoers.d/ag
 chmod 440 /etc/sudoers.d/agent-monitor                  # 아무도 수정할 수 없게 읽기 전용
 visudo -cqf /etc/sudoers.d/agent-monitor                # 문법 검사(-c 검사, -q 조용히, -f 파일 지정)
 
-### 7. 방화벽: 인바운드 기본 차단, 20022/tcp 와 15034/tcp 만 허용
+### 6. 방화벽: 인바운드 기본 차단, 20022/tcp 와 15034/tcp 만 허용
 # 이전 규칙을 모두 지우고 처음부터 넣어, 여기 적힌 규칙만 남게 한다.
 # --force 는 확인 질문을 건너뛰어 스크립트가 멈추지 않게 한다.
 ufw --force reset >/dev/null
@@ -135,19 +124,3 @@ ufw default allow outgoing           # 밖으로 나가는 연결은 허용
 ufw allow 20022/tcp comment 'SSH'
 ufw allow 15034/tcp comment 'APP'
 ufw --force enable                   # 허용 규칙을 넣은 뒤 마지막에 켠다
-
-### 8. cron: agent-admin 계정
-# crontab -u 계정 - : 표준 입력의 내용으로 그 계정의 crontab 전체를 교체한다.
-#   앞의 다섯 칸은 분, 시, 일, 월, 요일이고 * 는 "매번"이다.
-#   >/dev/null 은 화면 출력을 버리고, 2>> 는 오류 출력만 파일 끝에 덧붙인다.
-# cron 은 로그인 셸이 아니라서 5번의 환경 변수를 읽지 않으므로 필요한 값을 따로 적는다.
-crontab -u agent-admin - <<EOF
-SHELL=/bin/bash
-AGENT_HOME=$AGENT_HOME
-AGENT_PORT=15034
-AGENT_LOG_DIR=$LOG_DIR
-# 매분 관제. 지표는 monitor.log 에, 실패 사유(stderr)는 monitor_error.log 에 남는다.
-* * * * * $AGENT_HOME/bin/monitor.sh >/dev/null 2>>$LOG_DIR/monitor_error.log
-# 매일 03:10 로그 보존 정책(보너스 2)
-10 3 * * * $AGENT_HOME/bin/log_retention.sh >/dev/null 2>>$LOG_DIR/monitor_error.log
-EOF

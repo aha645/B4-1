@@ -1,0 +1,554 @@
+# 실습용 컨테이너(b4-practice)에서 README 2~3절의 명령을 직접 실행한 기록 (2026-12-14)
+# 각 단계는 umask 022 상태에서 실행했고, [명령] 다음에 [출력]을 적었다.
+
+===== 2.1 SSH =====
+[명령]
+cat > /etc/ssh/sshd_config.d/00-agent.conf <<'EOF'
+Port 20022
+PermitRootLogin no
+EOF
+chmod 644 /etc/ssh/sshd_config.d/00-agent.conf
+ssh-keygen -A
+mkdir -p /run/sshd
+sshd -t && echo "sshd config OK"
+/usr/sbin/sshd
+echo "--- verify"
+sshd -T | grep -E '^(port|permitrootlogin) '
+ss -tulnp | grep sshd
+
+[출력]
+ssh-keygen: generating new host keys: RSA DSA ECDSA ED25519 
+sshd config OK
+--- verify
+port 20022
+permitrootlogin no
+tcp   LISTEN 0      128          0.0.0.0:20022      0.0.0.0:*    users:(("sshd",pid=18,fd=3))
+tcp   LISTEN 0      128             [::]:20022         [::]:*    users:(("sshd",pid=18,fd=4))
+
+===== 2.2 방화벽 =====
+[명령]
+ufw --force reset
+ufw default deny incoming
+ufw default allow outgoing
+ufw allow 20022/tcp comment 'SSH'
+ufw allow 15034/tcp comment 'APP'
+ufw --force enable
+echo "--- verify"
+ufw status verbose
+
+[출력]
+Backing up 'user.rules' to '/etc/ufw/user.rules.20261214_125433'
+Backing up 'before.rules' to '/etc/ufw/before.rules.20261214_125433'
+Backing up 'after.rules' to '/etc/ufw/after.rules.20261214_125433'
+Backing up 'user6.rules' to '/etc/ufw/user6.rules.20261214_125433'
+Backing up 'before6.rules' to '/etc/ufw/before6.rules.20261214_125433'
+Backing up 'after6.rules' to '/etc/ufw/after6.rules.20261214_125433'
+
+Default incoming policy changed to 'deny'
+(be sure to update your rules accordingly)
+Default outgoing policy changed to 'allow'
+(be sure to update your rules accordingly)
+Rules updated
+Rules updated (v6)
+Rules updated
+Rules updated (v6)
+Firewall is active and enabled on system startup
+--- verify
+Status: active
+Logging: on (low)
+Default: deny (incoming), allow (outgoing), deny (routed)
+New profiles: skip
+
+To                         Action      From
+--                         ------      ----
+20022/tcp                  ALLOW IN    Anywhere                   # SSH
+15034/tcp                  ALLOW IN    Anywhere                   # APP
+20022/tcp (v6)             ALLOW IN    Anywhere (v6)              # SSH
+15034/tcp (v6)             ALLOW IN    Anywhere (v6)              # APP
+
+
+===== 2.3 계정과 그룹 =====
+[명령]
+groupadd -f agent-common
+groupadd -f agent-core
+useradd -m -s /bin/bash agent-admin
+useradd -m -s /bin/bash agent-dev
+useradd -m -s /bin/bash agent-test
+usermod -aG agent-common,agent-core agent-admin
+usermod -aG agent-common,agent-core agent-dev
+usermod -aG agent-common agent-test
+echo "--- verify"
+id agent-admin; id agent-dev; id agent-test
+getent group agent-common agent-core
+
+[출력]
+--- verify
+uid=1000(agent-admin) gid=1002(agent-admin) groups=1002(agent-admin),1000(agent-common),1001(agent-core)
+uid=1001(agent-dev) gid=1003(agent-dev) groups=1003(agent-dev),1000(agent-common),1001(agent-core)
+uid=1002(agent-test) gid=1004(agent-test) groups=1004(agent-test),1000(agent-common)
+agent-common:x:1000:agent-admin,agent-dev,agent-test
+agent-core:x:1001:agent-admin,agent-dev
+
+===== 2.4 디렉토리와 권한 =====
+[명령]
+export AGENT_HOME=/home/agent-admin/agent-app
+setfacl -m g:agent-common:--x /home/agent-admin
+install -d -o agent-admin -g agent-common -m 750 $AGENT_HOME
+install -d -o agent-dev -g agent-core -m 750 $AGENT_HOME/bin
+install -d -o agent-admin -g agent-common -m 2770 $AGENT_HOME/upload_files
+install -d -o agent-admin -g agent-core -m 2770 $AGENT_HOME/api_keys
+install -d -o agent-admin -g agent-core -m 2770 /var/log/agent-app
+ACL=u::rwx,g::rwx,g:agent-common:rwx,m::rwx,o::---
+setfacl -m $ACL $AGENT_HOME/upload_files
+setfacl -d -m $ACL $AGENT_HOME/upload_files
+ACL=u::rwx,g::rwx,g:agent-core:rwx,m::rwx,o::---
+setfacl -m $ACL $AGENT_HOME/api_keys /var/log/agent-app
+setfacl -d -m $ACL $AGENT_HOME/api_keys /var/log/agent-app
+echo "--- verify"
+ls -ld $AGENT_HOME $AGENT_HOME/* /var/log/agent-app
+getfacl -p $AGENT_HOME/upload_files $AGENT_HOME/api_keys /var/log/agent-app
+echo "--- access"
+su - agent-dev -c "echo hello > $AGENT_HOME/upload_files/a.txt"
+su - agent-test -c "echo world >> $AGENT_HOME/upload_files/a.txt && cat $AGENT_HOME/upload_files/a.txt"
+su - agent-dev -c "touch $AGENT_HOME/api_keys/t /var/log/agent-app/t && echo dev-write-OK; rm $AGENT_HOME/api_keys/t /var/log/agent-app/t"
+su - agent-test -c "ls $AGENT_HOME/api_keys"
+su - agent-test -c "ls /var/log/agent-app"
+su - agent-test -c "touch /var/log/agent-app/t"
+rm $AGENT_HOME/upload_files/a.txt
+
+[출력]
+--- verify
+drwxr-x---  1 agent-admin agent-common 46 Dec 14 12:54 /home/agent-admin/agent-app
+drwxrws---+ 1 agent-admin agent-core    0 Dec 14 12:54 /home/agent-admin/agent-app/api_keys
+drwxr-x---  1 agent-dev   agent-core    0 Dec 14 12:54 /home/agent-admin/agent-app/bin
+drwxrws---+ 1 agent-admin agent-common  0 Dec 14 12:54 /home/agent-admin/agent-app/upload_files
+drwxrws---+ 1 agent-admin agent-core    0 Dec 14 12:54 /var/log/agent-app
+# file: /home/agent-admin/agent-app/upload_files
+# owner: agent-admin
+# group: agent-common
+# flags: -s-
+user::rwx
+group::rwx
+group:agent-common:rwx
+mask::rwx
+other::---
+default:user::rwx
+default:group::rwx
+default:group:agent-common:rwx
+default:mask::rwx
+default:other::---
+
+# file: /home/agent-admin/agent-app/api_keys
+# owner: agent-admin
+# group: agent-core
+# flags: -s-
+user::rwx
+group::rwx
+group:agent-core:rwx
+mask::rwx
+other::---
+default:user::rwx
+default:group::rwx
+default:group:agent-core:rwx
+default:mask::rwx
+default:other::---
+
+# file: /var/log/agent-app
+# owner: agent-admin
+# group: agent-core
+# flags: -s-
+user::rwx
+group::rwx
+group:agent-core:rwx
+mask::rwx
+other::---
+default:user::rwx
+default:group::rwx
+default:group:agent-core:rwx
+default:mask::rwx
+default:other::---
+
+--- access
+hello
+world
+dev-write-OK
+ls: cannot open directory '/home/agent-admin/agent-app/api_keys': Permission denied
+ls: cannot open directory '/var/log/agent-app': Permission denied
+touch: cannot touch '/var/log/agent-app/t': Permission denied
+
+===== 2.5 환경 변수 =====
+[명령]
+cat > /etc/profile.d/agent-app.sh <<'EOF'
+export AGENT_HOME=/home/agent-admin/agent-app
+export AGENT_PORT=15034
+export AGENT_UPLOAD_DIR=$AGENT_HOME/upload_files
+export AGENT_KEY_PATH=$AGENT_HOME/api_keys/t_secret.key
+export AGENT_LOG_DIR=/var/log/agent-app
+EOF
+chmod 644 /etc/profile.d/agent-app.sh
+echo "--- verify"
+su - agent-admin -c 'env | grep ^AGENT_'
+
+[출력]
+--- verify
+AGENT_UPLOAD_DIR=/home/agent-admin/agent-app/upload_files
+AGENT_PORT=15034
+AGENT_KEY_PATH=/home/agent-admin/agent-app/api_keys/t_secret.key
+AGENT_HOME=/home/agent-admin/agent-app
+AGENT_LOG_DIR=/var/log/agent-app
+
+===== 2.5 키 파일 =====
+[명령]
+export AGENT_HOME=/home/agent-admin/agent-app
+echo 'agent_api_key_test' > $AGENT_HOME/api_keys/t_secret.key
+chown agent-admin:agent-core $AGENT_HOME/api_keys/t_secret.key
+chmod 660 $AGENT_HOME/api_keys/t_secret.key
+ln -sfn t_secret.key $AGENT_HOME/api_keys/secret.key
+chown -h agent-admin:agent-core $AGENT_HOME/api_keys/secret.key
+echo "--- verify"
+ls -l $AGENT_HOME/api_keys
+su - agent-admin -c 'cat $AGENT_KEY_PATH; wc -l < $AGENT_KEY_PATH'
+su - agent-test -c 'cat $AGENT_KEY_PATH'
+
+[출력]
+--- verify
+total 8
+lrwxrwxrwx  1 agent-admin agent-core 12 Dec 14 12:54 secret.key -> t_secret.key
+-rw-rw----+ 1 agent-admin agent-core 19 Dec 14 12:54 t_secret.key
+agent_api_key_test
+1
+cat: /home/agent-admin/agent-app/api_keys/t_secret.key: Permission denied
+
+===== 2.6 앱 실행 =====
+[명령]
+export AGENT_HOME=/home/agent-admin/agent-app
+install -o agent-admin -g agent-core -m 750 /opt/agent-src/app/agent-app-linux-x86 $AGENT_HOME/
+runuser -l agent-admin -c '
+    cd "$AGENT_HOME" &&
+    exec env --default-signal=INT,QUIT AGENT_KEY_PATH="$AGENT_HOME/api_keys" "$AGENT_HOME/agent-app-linux-x86"
+' > /tmp/app.log 2>&1 &
+sleep 10
+echo "--- verify"
+head -n 20 /tmp/app.log
+ss -tulnp | grep 15034
+ps -o user:12,pid,ppid,args -C agent-app-linux-x86
+echo "--- root run"
+cd $AGENT_HOME; timeout 20 env AGENT_HOME=$AGENT_HOME AGENT_PORT=15034 AGENT_UPLOAD_DIR=$AGENT_HOME/upload_files AGENT_KEY_PATH=$AGENT_HOME/api_keys AGENT_LOG_DIR=/var/log/agent-app ./agent-app-linux-x86 2>&1 | head
+
+[출력]
+--- verify
+>>> Starting Agent Boot Sequence...
+[1/5] Checking User Account               [OK]
+   ... Running as service user 'agent-admin' (uid=1000)
+[2/5] Verifying Environment Variables     [OK]
+   ... All required Envs correct
+[3/5] Checking Required Files             [OK]
+   ... Verified 'secret.key' with correct key string.
+[4/5] Checking Port Availability          [OK]
+   ... Port 15034 is available.
+[5/5] Verifying Log Permission            [OK]
+   ... Log directory is writable: /var/log/agent-app
+------------------------------------------------------------
+All Boot Checks Passed!
+Agent READY
+2026-12-14 12:54:35,351 [INFO] [SafetyGuard] Process priority lowered (nice=10).
+2026-12-14 12:54:35,351 [INFO] Agent listening at port 15034
+2026-12-14 12:54:35,351 [INFO] === Agent Worker Started ===
+2026-12-14 12:54:35,351 [INFO]    > Cycle: 0 -> 256MB/Lv10 -> 0
+2026-12-14 12:54:35,351 [INFO] --- Step Info: Mode=UP, CPU Lv=1, Mem=0MB ---
+2026-12-14 12:54:35,388 [INFO] [Memory] Increasing... (+25 MB) Total: 25 MB
+tcp   LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*                                
+USER             PID    PPID COMMAND
+agent-admin      339     337 /home/agent-admin/agent-app/agent-app-linux-x86
+agent-admin      341     339 /home/agent-admin/agent-app/agent-app-linux-x86
+--- root run
+>>> Starting Agent Boot Sequence...
+[1/5] Checking User Account               [FAIL]
+   >>> Error: Running as 'root' is forbidden.
+[2/5] Verifying Environment Variables     [FAIL]
+   >>> Skipped due to previous critical failure.
+[3/5] Checking Required Files             [FAIL]
+   >>> Skipped due to previous critical failure.
+[4/5] Checking Port Availability          [FAIL]
+   >>> Skipped due to previous critical failure.
+[5/5] Verifying Log Permission            [FAIL]
+
+===== 2.7~2.9 monitor.sh 설치와 동작 =====
+[명령]
+export AGENT_HOME=/home/agent-admin/agent-app
+install -o agent-dev -g agent-core -m 750 /opt/agent-src/bin/*.sh $AGENT_HOME/bin/
+echo '%agent-core ALL=(root) NOPASSWD: /usr/sbin/ufw status' > /etc/sudoers.d/agent-monitor
+chmod 440 /etc/sudoers.d/agent-monitor
+visudo -cf /etc/sudoers.d/agent-monitor
+echo "--- verify"
+ls -l $AGENT_HOME/bin
+su - agent-test -c '$AGENT_HOME/bin/monitor.sh'
+su - agent-dev -c 'sudo -n /usr/sbin/ufw disable'
+echo "--- normal"
+su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo exit=$?'
+echo "--- thresholds"
+su - agent-admin -c 'CPU_LIMIT=0 MEM_LIMIT=0 DISK_LIMIT=0 $AGENT_HOME/bin/monitor.sh | grep WARNING; echo exit=${PIPESTATUS[0]}'
+echo "--- fw off"
+ufw disable
+su - agent-admin -c '$AGENT_HOME/bin/monitor.sh > /tmp/fw.txt; echo exit=$?; grep firewall /tmp/fw.txt'
+ufw --force enable
+echo "--- port"
+su - agent-admin -c 'AGENT_PORT=15999 $AGENT_HOME/bin/monitor.sh; echo exit=$?'
+echo "--- log"
+tail -n 3 /var/log/agent-app/monitor.log
+
+[출력]
+/etc/sudoers.d/agent-monitor: parsed OK
+--- verify
+total 32
+-rwxr-x--- 1 agent-dev agent-core  5698 Dec 14 12:54 log_retention.sh
+-rwxr-x--- 1 agent-dev agent-core 13576 Dec 14 12:54 monitor.sh
+-rwxr-x--- 1 agent-dev agent-core  7609 Dec 14 12:54 report.sh
+-bash: line 1: /home/agent-admin/agent-app/bin/monitor.sh: Permission denied
+sudo: a password is required
+--- normal
+====== SYSTEM MONITOR RESULT ======
+
+[HEALTH CHECK]
+Checking process 'agent-app-linux-x86'... [OK] (PID: 341)
+Checking port 15034... [OK]
+Checking firewall... [OK] (active)
+
+[RESOURCE MONITORING]
+CPU Usage : 7.2%
+MEM Usage : 6.2%
+DISK Used : 1%
+
+
+====== STATISTICS REPORT ======
+[CPU]
+Average : 7.2%
+Maximum : 7.2% at 2026-12-14 12:54:46
+Minimum : 7.2% at 2026-12-14 12:54:46
+[Memory]
+Average : 6.2%
+Maximum : 6.2% at 2026-12-14 12:54:46
+Minimum : 6.2% at 2026-12-14 12:54:46
+[Disk]
+Average : 1.0%
+Maximum : 1.0% at 2026-12-14 12:54:46
+Minimum : 1.0% at 2026-12-14 12:54:46
+[Samples]
+Data Points: 1 samples
+Period     : 2026-12-14 12:54:46 ~ 2026-12-14 12:54:46
+
+[INFO] Log appended: /var/log/agent-app/monitor.log
+exit=0
+--- thresholds
+[WARNING] CPU threshold exceeded (4.0% > 0%)
+[WARNING] MEM threshold exceeded (6.2% > 0%)
+[WARNING] DISK threshold exceeded (1% > 0%)
+exit=0
+--- fw off
+Firewall stopped and disabled on system startup
+exit=0
+Checking firewall... [WARNING] firewall is not active
+Firewall is active and enabled on system startup
+--- port
+====== SYSTEM MONITOR RESULT ======
+
+[HEALTH CHECK]
+Checking process 'agent-app-linux-x86'... [OK] (PID: 341)
+Checking port 15999... [FAIL]
+[2026-12-14 12:54:49] [ERROR] TCP port 15999 is not listening
+exit=1
+--- log
+[2026-12-14 12:54:46] PID:341 CPU:7.2% MEM:6.2% DISK_USED:1%
+[2026-12-14 12:54:47] PID:341 CPU:4.0% MEM:6.2% DISK_USED:1%
+[2026-12-14 12:54:48] PID:341 CPU:5.4% MEM:6.2% DISK_USED:1%
+
+===== 2.1 SSH 접속 시험 =====
+[명령]
+ssh-keygen -q -t ed25519 -N '' -f /tmp/k
+for u in agent-admin root; do
+    h=$(getent passwd $u | cut -d: -f6)
+    install -d -o $u -g $u -m 700 $h/.ssh
+    install -o $u -g $u -m 600 /tmp/k.pub $h/.ssh/authorized_keys
+done
+S="ssh -i /tmp/k -p 20022 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o BatchMode=yes"
+$S agent-admin@127.0.0.1 id
+$S root@127.0.0.1 id
+rm -r /tmp/k /tmp/k.pub /root/.ssh /home/agent-admin/.ssh
+
+[출력]
+uid=1000(agent-admin) gid=1002(agent-admin) groups=1002(agent-admin),1000(agent-common),1001(agent-core)
+root@127.0.0.1: Permission denied (publickey,password).
+
+===== 2.2 방화벽 실제 접속 시험 (8080에 시험용 sshd 실행, 별도 컨테이너에서 접속) =====
+[출력]
+State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+LISTEN 0      128          0.0.0.0:20022      0.0.0.0:*          
+LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*          
+LISTEN 0      128          0.0.0.0:8080       0.0.0.0:*          
+LISTEN 0      128             [::]:20022         [::]:*          
+LISTEN 0      128             [::]:8080          [::]:*          
+20022 open
+15034 open
+8080 blocked
+
+===== 2.9 로그 회전 =====
+[명령]
+su - agent-admin -c '
+mkdir /tmp/rot
+truncate -s 10M /tmp/rot/monitor.log
+AGENT_LOG_DIR=/tmp/rot $AGENT_HOME/bin/monitor.sh > /dev/null
+ls -l /tmp/rot
+for i in $(seq 12); do AGENT_LOG_DIR=/tmp/rot MAX_BYTES=1 $AGENT_HOME/bin/monitor.sh > /dev/null; done
+ls /tmp/rot
+ls /tmp/rot | wc -l
+rm -r /tmp/rot
+'
+
+[출력]
+total 4
+-rw-rw-r-- 1 agent-admin agent-admin 10485760 Dec 14 12:54 monitor.20261214-125456.log
+-rw-rw-r-- 1 agent-admin agent-admin       61 Dec 14 12:54 monitor.log
+monitor.20261214-125501.log
+monitor.20261214-125502.log
+monitor.20261214-125503.log
+monitor.20261214-125504.log
+monitor.20261214-125505.log
+monitor.20261214-125506.log
+monitor.20261214-125507.log
+monitor.20261214-125508.log
+monitor.20261214-125509.log
+monitor.log
+10
+
+===== 2.10 cron =====
+[명령]
+crontab -u agent-admin - <<'EOF'
+SHELL=/bin/bash
+AGENT_HOME=/home/agent-admin/agent-app
+AGENT_PORT=15034
+AGENT_LOG_DIR=/var/log/agent-app
+* * * * * /home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log
+10 3 * * * /home/agent-admin/agent-app/bin/log_retention.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log
+EOF
+cron
+echo "--- verify"
+crontab -l -u agent-admin
+date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
+sleep 130
+date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
+tail -n 3 /var/log/agent-app/monitor.log
+
+[출력]
+--- verify
+SHELL=/bin/bash
+AGENT_HOME=/home/agent-admin/agent-app
+AGENT_PORT=15034
+AGENT_LOG_DIR=/var/log/agent-app
+* * * * * /home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log
+10 3 * * * /home/agent-admin/agent-app/bin/log_retention.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log
+2026-12-14 12:55:09
+3
+2026-12-14 12:57:19
+5
+[2026-12-14 12:54:48] PID:341 CPU:5.4% MEM:6.2% DISK_USED:1%
+[2026-12-14 12:56:02] PID:341 CPU:8.4% MEM:6.3% DISK_USED:1%
+[2026-12-14 12:57:03] PID:341 CPU:8.2% MEM:6.9% DISK_USED:1%
+
+===== 3 보너스 =====
+[명령]
+install -d -m 755 /var/log/monitor /var/log/monitor/agent-app
+install -d -o agent-admin -g agent-core -m 2770 /var/log/monitor/agent-app/archive
+echo "--- report"
+su - agent-admin -c '$AGENT_HOME/bin/report.sh'
+su - agent-admin -c 'cat > /tmp/sample.log <<EOF
+[2026-02-25 13:58:01] PID:100 CPU:10.2% MEM:3.2% DISK_USED:23%
+[2026-02-25 13:59:01] PID:100 CPU:18.7% MEM:5.0% DISK_USED:23%
+[2026-02-25 14:00:01] PID:100 CPU:25.3% MEM:9.8% DISK_USED:23%
+EOF
+$AGENT_HOME/bin/report.sh -f /tmp/sample.log
+$AGENT_HOME/bin/report.sh -f /tmp/sample.log -s "2026-02-25 13:59" -e "2026-02-25 13:59:30" | tail -n 3'
+echo "--- retention"
+su - agent-admin -c '
+mkdir -p /tmp/ret/log /tmp/ret/archive
+touch -d "8 days ago" /tmp/ret/log/old8d.log
+touch -d "6 days ago" /tmp/ret/log/new6d.log
+touch -d "31 days ago" /tmp/ret/archive/a31d.gz
+touch -d "29 days ago" /tmp/ret/archive/a29d.gz
+export AGENT_LOG_DIR=/tmp/ret/log ARCHIVE_DIR=/tmp/ret/archive
+$AGENT_HOME/bin/log_retention.sh; echo exit=$?
+ls /tmp/ret/log /tmp/ret/archive
+$AGENT_HOME/bin/log_retention.sh; echo exit=$?
+AGENT_LOG_DIR=/nonexistent $AGENT_HOME/bin/log_retention.sh; echo exit=$?
+ARCHIVE_DIR=/root/archive $AGENT_HOME/bin/log_retention.sh; echo exit=$?
+rm -r /tmp/ret'
+
+[출력]
+--- report
+====== STATISTICS REPORT ======
+[CPU]
+Average : 6.6%
+Maximum : 8.4% at 2026-12-14 12:56:02
+Minimum : 4.0% at 2026-12-14 12:54:47
+[Memory]
+Average : 6.4%
+Maximum : 6.9% at 2026-12-14 12:57:03
+Minimum : 6.2% at 2026-12-14 12:54:46
+[Disk]
+Average : 1.0%
+Maximum : 1.0% at 2026-12-14 12:54:46
+Minimum : 1.0% at 2026-12-14 12:54:46
+[Samples]
+Data Points: 5 samples
+Period     : 2026-12-14 12:54:46 ~ 2026-12-14 12:57:03
+====== STATISTICS REPORT ======
+[CPU]
+Average : 18.1%
+Maximum : 25.3% at 2026-02-25 14:00:01
+Minimum : 10.2% at 2026-02-25 13:58:01
+[Memory]
+Average : 6.0%
+Maximum : 9.8% at 2026-02-25 14:00:01
+Minimum : 3.2% at 2026-02-25 13:58:01
+[Disk]
+Average : 23.0%
+Maximum : 23.0% at 2026-02-25 13:58:01
+Minimum : 23.0% at 2026-02-25 13:58:01
+[Samples]
+Data Points: 3 samples
+Period     : 2026-02-25 13:58:01 ~ 2026-02-25 14:00:01
+[Samples]
+Data Points: 1 samples
+Period     : 2026-02-25 13:59:01 ~ 2026-02-25 13:59:01
+--- retention
+[INFO] 압축/이동: /tmp/ret/log/old8d.log -> /tmp/ret/archive/old8d.log.20261214-125720.gz
+[INFO] 삭제: /tmp/ret/archive/a31d.gz
+[INFO] 완료: 압축 1 건, 삭제 1 건
+exit=0
+/tmp/ret/archive:
+a29d.gz
+old8d.log.20261214-125720.gz
+
+/tmp/ret/log:
+new6d.log
+[INFO] 완료: 압축 0 건, 삭제 0 건
+exit=0
+[2026-12-14 12:57:20] [WARNING] 로그 디렉토리가 없습니다: /nonexistent
+exit=1
+[2026-12-14 12:57:20] [WARNING] 아카이브 디렉토리를 만들 수 없습니다: /root/archive
+exit=1
+
+===== 2.8 (5) 프로세스 이상 =====
+[명령]
+pkill -INT -n -x agent-app-linux; sleep 3
+su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo exit=$?'
+sleep 62
+tail -n 1 /var/log/agent-app/monitor_error.log
+
+[출력]
+====== SYSTEM MONITOR RESULT ======
+
+[HEALTH CHECK]
+Checking process 'agent-app-linux-x86'... [FAIL]
+[2026-12-14 12:57:23] [ERROR] process 'agent-app-linux-x86' is not running
+exit=1
+[2026-12-14 12:58:01] [ERROR] process 'agent-app-linux-x86' is not running
