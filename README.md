@@ -3169,6 +3169,45 @@ $ tail -n 3 /var/log/agent-app/monitor.log
 
 **판정: 정상.** 직접 실행하지 않고 130초를 기다리는 동안 3줄에서 5줄로 늘었고, 12:25와 12:26에 한 줄씩 기록됐다. 증거: [07_cron.txt](docs/evidence/07_cron.txt)
 
+<details>
+<summary><b>📂 참고: crontab에는 없는 logrotate가 5분마다 실행되는 이유</b></summary>
+
+위의 crontab에는 `monitor.sh`와 `log_retention.sh`만 있다. logrotate의 예약은 2.9에서 만든 **`/etc/cron.d/agent-logrotate`** 파일에 있다. 예약을 적는 곳이 두 군데이고, cron 프로그램 하나가 매분 두 곳을 모두 확인한다.
+
+```text
+              ┌─ agent-admin의 crontab  (/var/spool/cron/crontabs/agent-admin)
+              │      매분          monitor.sh
+cron (1개) ───┤      매일 03:10    log_retention.sh
+              │
+              └─ /etc/cron.d/agent-logrotate
+                     5분마다       logrotate
+```
+
+| | 사용자 crontab | `/etc/cron.d/` |
+|---|---|---|
+| 만드는 방법 | `crontab -u agent-admin -` | 폴더에 파일을 만든다. 등록하는 명령은 없다 |
+| 실행 계정 | crontab의 주인(`agent-admin`) | 줄마다 직접 적는다(`root`) |
+| 한 줄의 형식 | `시각 명령` | `시각 계정 명령` |
+| 확인 명령 | `crontab -l -u agent-admin` | `cat /etc/cron.d/agent-logrotate` |
+
+`crontab -l`은 사용자 crontab만 보여 주므로 여기에는 logrotate가 나오지 않는다.
+
+**두 곳으로 나눈 이유**
+
+- **`monitor.sh`:** 과제가 `agent-admin`의 crontab으로 등록하라고 했다.
+- **logrotate:** 회전한 시각을 root만 쓸 수 있는 `/var/lib/logrotate/`에 저장하므로 root로 시작해야 한다. 로그를 다룰 때는 설정의 `su`에 따라 `agent-admin` 권한으로 바꾼다.
+
+**이름이 비슷한 두 파일**
+
+| 파일 | 정하는 것 |
+|---|---|
+| `/etc/cron.d/agent-logrotate` | **언제** 실행할지(5분마다) |
+| `/etc/logrotate.d/agent-app` | **어떻게** 처리할지(10MB, 10개) |
+
+앞의 파일이 없으면 Ubuntu에 기본으로 들어 있는 하루 한 번(06:25)의 예약만 남는다. 로그가 급증하면 늦으므로 5분마다 실행하는 예약을 따로 만들었다.
+
+</details>
+
 ## 3. 보너스 과제
 
 ### 3.1 report.sh – 요약 리포트
@@ -3545,6 +3584,56 @@ exit=1
 </details>
 
 **판정: 정상.** 8일 된 로그는 압축되고 6일 된 로그는 남았다. 31일 된 보관 파일은 삭제되고 29일 된 파일은 남았다. 대상이 없으면 정상 종료하고, 폴더가 없거나 권한이 부족하면 경고 후 `exit=1`로 끝난다. 증거: [10_retention.txt](docs/evidence/10_retention.txt)
+
+<details>
+<summary><b>📂 참고: log_retention.sh의 동작 순서와 logrotate와의 관계</b></summary>
+
+cron이 매일 03:10에 `agent-admin` 권한으로 한 번 실행하고, 스크립트는 다음 순서로 처리한 뒤 끝난다.
+
+| 순서 | 하는 일 | 문제가 있으면 |
+|---|---|---|
+| 1. 사전 점검 | 로그 폴더가 있고 읽고 쓸 수 있는지 확인한다. 보관 폴더가 없으면 만든다 | 아무것도 바꾸지 않고 `[WARNING]`, `exit 1` |
+| 2. 오래된 로그 찾기 | 로그 폴더의 `*.log` 중 수정한 지 7일 이상 지난 파일을 찾는다 | 없으면 다음 단계로 넘어간다 |
+| 3. 사용 중인지 확인 | 프로그램이 열고 있는 파일은 건너뛴다 | 건너뛰고 다음 파일을 처리한다 |
+| 4. 압축해서 이동 | 보관 폴더에 임시 파일(`.tmp`)로 압축 → `.gz`로 이름 변경 → 원본 삭제 | 원본을 그대로 두고 `[WARNING]` |
+| 5. 오래된 보관 파일 삭제 | 보관 폴더의 `*.gz` 중 보관한 지 30일 이상 지난 파일을 지운다 | 다음 파일을 계속 처리하고 `[WARNING]` |
+| 6. 결과 출력 | 압축과 삭제 건수를 출력한다 | 경고가 한 번이라도 있었으면 `exit 1` |
+
+**파일 이름의 변화:** 같은 이름끼리 덮어쓰지 않도록 보관한 시각을 붙인다. 위의 시험에서는 다음과 같이 바뀌었다.
+
+```text
+/tmp/ret/log/old8d.log  →  /tmp/ret/archive/old8d.log.20261215-122643.gz
+```
+
+**날짜 계산:** `find`의 `-mtime`은 하루가 안 되는 부분을 버리고 센다.
+
+| 마지막 수정 후 지난 시간 | 세는 날수 | `-mtime +6`(6보다 큼) | 처리 |
+|---|---|---|---|
+| 6일 23시간 | 6 | 거짓 | 그대로 둔다 |
+| 7일 | 7 | 참 | 압축한다 |
+
+30일은 로그를 쓴 날이 아니라 **압축해서 보관한 날**부터 센다.
+
+**logrotate와의 관계:** logrotate는 크기를, `log_retention.sh`는 나이를 관리한다. 로그 하나는 다음 과정을 거친다.
+
+```text
+monitor.log
+  │ 10MB가 됨                    logrotate (5분마다 확인)
+  ▼
+monitor.20261215-123501.log
+  │ 7일이 지남                   log_retention.sh (매일 03:10)
+  ▼
+archive/monitor.20261215-123501.log.<보관 시각>.gz
+  │ 보관한 지 30일이 지남        log_retention.sh (매일 03:10)
+  ▼
+삭제
+```
+
+지금 쓰는 `monitor.log`는 매분 수정되어 7일이 지나지 않으므로, 주로 회전이 끝난 파일을 처리한다.
+
+logrotate에도 압축(`compress`), 이동(`olddir`), 기간 삭제(`maxage`) 기능이 있지만 과제의 조건과 맞지 않아 스크립트를 따로 만들었다. "7일이 지나면 압축"하는 설정이 없고, `maxage`는 그 로그가 회전할 때만 검사하므로 회전이 드물면 30일이 지나도 제때 지워지지 않는다.
+
+</details>
 
 ## 4. 필수 증거자료 체크리스트
 
