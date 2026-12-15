@@ -26,7 +26,7 @@
 
 명령이 여러 개면 결과에 `$ 명령`을 함께 적어 어느 명령의 출력인지 구분했다. `$`는 "여기서 명령을 입력했다"는 표시이므로 입력하지 않는다. 명령은 하나씩 실행하면 결과를 확인하기 쉽다.
 
-출력은 따로 표시한 것을 빼고 모두 2026-12-14에 설정 전 상태의 컨테이너에서 명령을 차례로 실행해 얻었다. 명령과 출력 원본은 [13_manual_steps.txt](docs/evidence/13_manual_steps.txt)에 있다. 시각, 프로세스 번호(PID), CPU·메모리 값은 실행할 때마다 다르다.
+출력은 따로 표시한 것을 빼고 모두 2026-12-15에 설정 전 상태의 컨테이너에서 명령을 차례로 실행해 얻었다. 명령과 출력 원본은 [13_manual_steps.txt](docs/evidence/13_manual_steps.txt)에 있다. 시각, 프로세스 번호(PID), CPU·메모리 값은 실행할 때마다 다르다.
 
 ### 1.2 컨테이너 준비
 
@@ -161,7 +161,8 @@ $ ps -eo user,pid,args
 USER         PID COMMAND
 root           1 /sbin/docker-init -- sleep infinity
 root           6 sleep infinity
-root           7 ps -eo user,pid,args
+root           7 bash
+root          17 ps -eo user,pid,args
 ```
 
 | 명령 | 결과의 뜻 |
@@ -539,8 +540,8 @@ port 20022
 permitrootlogin no
 
 $ ss -tulnp | grep sshd
-tcp   LISTEN 0      128          0.0.0.0:20022      0.0.0.0:*    users:(("sshd",pid=18,fd=3))
-tcp   LISTEN 0      128             [::]:20022         [::]:*    users:(("sshd",pid=18,fd=4))
+tcp   LISTEN 0      128          0.0.0.0:20022      0.0.0.0:*    users:(("sshd",pid=24,fd=3))
+tcp   LISTEN 0      128             [::]:20022         [::]:*    users:(("sshd",pid=24,fd=4))
 ```
 
 앱까지 실행한 뒤(2.6) `ss -tuln`의 전체 출력은 다음과 같다. 기본 포트 22번은 없고, 허용할 두 포트만 열려 있다.
@@ -548,10 +549,14 @@ tcp   LISTEN 0      128             [::]:20022         [::]:*    users:(("sshd",
 ```text
 $ ss -tuln
 Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+udp   UNCONN 0      0         127.0.0.11:36885      0.0.0.0:*
 tcp   LISTEN 0      128          0.0.0.0:20022      0.0.0.0:*
+tcp   LISTEN 0      4096      127.0.0.11:39087      0.0.0.0:*
 tcp   LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*
 tcp   LISTEN 0      128             [::]:20022         [::]:*
 ```
+
+`127.0.0.11`은 Docker가 컨테이너에 넣어 주는 내부 DNS다. 직접 연 포트가 아니며 컨테이너 안에서만 쓰인다.
 
 실제 접속 시험은 계정이 필요하므로 2.3을 마친 뒤 실행한다. 두 계정에 **같은 키**를 등록해, 거부되는 이유가 키가 아니라 root 차단 설정임을 확인한다.
 
@@ -1470,11 +1475,11 @@ getfacl -p $AGENT_HOME/api_keys
 
 ```text
 $ ls -ld $AGENT_HOME $AGENT_HOME/* /var/log/agent-app
-drwxr-x---  1 agent-admin agent-common 46 Dec 14 12:54 /home/agent-admin/agent-app
-drwxrws---+ 1 agent-admin agent-core    0 Dec 14 12:54 /home/agent-admin/agent-app/api_keys
-drwxr-x---  1 agent-dev   agent-core    0 Dec 14 12:54 /home/agent-admin/agent-app/bin
-drwxrws---+ 1 agent-admin agent-common  0 Dec 14 12:54 /home/agent-admin/agent-app/upload_files
-drwxrws---+ 1 agent-admin agent-core    0 Dec 14 12:54 /var/log/agent-app
+drwxr-x---  1 agent-admin agent-common 46 Dec 15 12:24 /home/agent-admin/agent-app
+drwxrws---+ 1 agent-admin agent-core    0 Dec 15 12:24 /home/agent-admin/agent-app/api_keys
+drwxr-x---  1 agent-dev   agent-core    0 Dec 15 12:24 /home/agent-admin/agent-app/bin
+drwxrws---+ 1 agent-admin agent-common  0 Dec 15 12:24 /home/agent-admin/agent-app/upload_files
+drwxrws---+ 1 agent-admin agent-core    0 Dec 15 12:23 /var/log/agent-app
 
 $ getfacl -p $AGENT_HOME/api_keys
 # file: /home/agent-admin/agent-app/api_keys
@@ -1834,8 +1839,8 @@ AGENT_HOME=/home/agent-admin/agent-app
 AGENT_LOG_DIR=/var/log/agent-app
 
 $ ls -l $AGENT_HOME/api_keys
-lrwxrwxrwx  1 agent-admin agent-core 12 Dec 14 12:54 secret.key -> t_secret.key
--rw-rw----+ 1 agent-admin agent-core 19 Dec 14 12:54 t_secret.key
+lrwxrwxrwx  1 agent-admin agent-core 12 Dec 15 12:24 secret.key -> t_secret.key
+-rw-rw----+ 1 agent-admin agent-core 19 Dec 15 12:24 t_secret.key
 
 $ su - agent-admin -c 'cat $AGENT_KEY_PATH; wc -l < $AGENT_KEY_PATH'
 agent_api_key_test
@@ -1955,7 +1960,7 @@ ps -o user:12,pid,ppid,args -C agent-app-linux-x86
 **결과 읽는 법**
 
 - `0.0.0.0:15034`는 모든 주소에서 접속을 받는다는 뜻이다. `127.0.0.1:15034`라면 컨테이너 안에서만 접속된다.
-- `ps`의 두 번째 줄 PPID가 첫 번째 줄의 PID(339)와 같다. 첫 번째가 부모, 두 번째가 자식이다.
+- `ps`의 두 번째 줄 PPID가 첫 번째 줄의 PID(358)와 같다. 첫 번째가 부모, 두 번째가 자식이다.
 - `user:12`로 너비를 정한 이유는, 계정 이름이 기본 너비인 8자보다 길면 `agent-a+`처럼 잘리기 때문이다.
 - sshd와 달리 `ss` 결과에 프로세스 이름이 없다. 컨테이너의 root는 권한이 제한되어 다른 계정의 프로세스가 연 포트까지는 알아내지 못한다. 그래서 `ps`로 따로 확인한다.
 
@@ -1985,8 +1990,8 @@ tcp   LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*
 
 $ ps -o user:12,pid,ppid,args -C agent-app-linux-x86
 USER             PID    PPID COMMAND
-agent-admin      339     337 /home/agent-admin/agent-app/agent-app-linux-x86
-agent-admin      341     339 /home/agent-admin/agent-app/agent-app-linux-x86
+agent-admin      358     357 /home/agent-admin/agent-app/agent-app-linux-x86
+agent-admin      360     358 /home/agent-admin/agent-app/agent-app-linux-x86
 ```
 
 | 부트 단계 | 확인하는 것 | 실패하면 볼 곳 |
@@ -2146,9 +2151,9 @@ su - agent-dev -c 'sudo -n /usr/sbin/ufw disable'
 
 ```text
 $ ls -l $AGENT_HOME/bin
--rwxr-x--- 1 agent-dev agent-core  5698 Dec 14 12:54 log_retention.sh
--rwxr-x--- 1 agent-dev agent-core 13576 Dec 14 12:54 monitor.sh
--rwxr-x--- 1 agent-dev agent-core  7609 Dec 14 12:54 report.sh
+-rwxr-x--- 1 agent-dev agent-core  5892 Dec 15 12:24 log_retention.sh
+-rwxr-x--- 1 agent-dev agent-core 12559 Dec 15 12:24 monitor.sh
+-rwxr-x--- 1 agent-dev agent-core  7609 Dec 15 12:24 report.sh
 
 $ su - agent-test -c '$AGENT_HOME/bin/monitor.sh'
 -bash: line 1: /home/agent-admin/agent-app/bin/monitor.sh: Permission denied
@@ -2216,13 +2221,13 @@ su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo exit=$?'
 ====== SYSTEM MONITOR RESULT ======
 
 [HEALTH CHECK]
-Checking process 'agent-app-linux-x86'... [OK] (PID: 341)
+Checking process 'agent-app-linux-x86'... [OK] (PID: 360)
 Checking port 15034... [OK]
 Checking firewall... [OK] (active)
 
 [RESOURCE MONITORING]
-CPU Usage : 7.2%
-MEM Usage : 6.2%
+CPU Usage : 3.4%
+MEM Usage : 4.3%
 DISK Used : 1%
 ...
 [INFO] Log appended: /var/log/agent-app/monitor.log
@@ -2261,17 +2266,17 @@ su - agent-admin -c 'CPU_LIMIT=0 MEM_LIMIT=0 DISK_LIMIT=0 $AGENT_HOME/bin/monito
 </details>
 
 ```text
-[WARNING] CPU threshold exceeded (4.0% > 0%)
-[WARNING] MEM threshold exceeded (6.2% > 0%)
+[WARNING] CPU threshold exceeded (0.2% > 0%)
+[WARNING] MEM threshold exceeded (4.3% > 0%)
 [WARNING] DISK threshold exceeded (1% > 0%)
 exit=0
 ```
 
-기본 기준값에서도 확인했다. 다음은 2026-12-12에 실제 부하(`yes` 3개와 메모리 2GB 점유)를 준 결과다. 디스크는 실제로 80%까지 채우지 않고 위의 방법으로만 확인했다.
+기본 기준값에서도 확인했다. 다음은 실제 부하(`yes` 3개와 메모리 2GB 점유)를 준 결과다. 디스크는 실제로 80%까지 채우지 않고 위의 방법으로만 확인했다.
 
 ```text
-[WARNING] CPU threshold exceeded (50.6% > 20%)
-[WARNING] MEM threshold exceeded (17.5% > 10%)
+[WARNING] CPU threshold exceeded (50.9% > 20%)
+[WARNING] MEM threshold exceeded (17.4% > 10%)
 ```
 
 **(3) 방화벽 비활성** – 방화벽을 껐다가 시험 후 반드시 다시 켠다.
@@ -2355,18 +2360,18 @@ su - agent-admin -c 'AGENT_PORT=15999 $AGENT_HOME/bin/monitor.sh; echo exit=$?'
 </details>
 
 ```text
-Checking process 'agent-app-linux-x86'... [OK] (PID: 341)
+Checking process 'agent-app-linux-x86'... [OK] (PID: 360)
 Checking port 15999... [FAIL]
-[2026-12-14 12:54:49] [ERROR] TCP port 15999 is not listening
+[2026-12-15 12:24:16] [ERROR] TCP port 15999 is not listening
 exit=1
 ```
 
 프로세스가 살아 있어도 포트 점검이 따로 필요한 이유다. 다음은 앱을 끄고 이름만 같고 포트를 열지 않는 시험용 프로세스를 띄운 결과다([14_review.txt](docs/evidence/14_review.txt)). 프로세스만 봤다면 정상으로 판단했을 것이다.
 
 ```text
-Checking process 'agent-app-linux-x86'... [OK] (PID: 356)
+Checking process 'agent-app-linux-x86'... [OK] (PID: 349)
 Checking port 15034... [FAIL]
-[2026-12-14 13:56:01] [ERROR] TCP port 15034 is not listening
+[2026-12-15 12:38:09] [ERROR] TCP port 15034 is not listening
 exit=1
 ```
 
@@ -2429,7 +2434,7 @@ su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo exit=$?'
 
 ```text
 Checking process 'agent-app-linux-x86'... [FAIL]
-[2026-12-14 12:57:23] [ERROR] process 'agent-app-linux-x86' is not running
+[2026-12-15 12:26:46] [ERROR] process 'agent-app-linux-x86' is not running
 exit=1
 ```
 
@@ -2573,19 +2578,19 @@ tail -n 3 /var/log/agent-app/monitor.log
 </details>
 
 ```text
-[2026-12-14 12:54:46] PID:341 CPU:7.2% MEM:6.2% DISK_USED:1%
-[2026-12-14 12:54:47] PID:341 CPU:4.0% MEM:6.2% DISK_USED:1%
-[2026-12-14 12:54:48] PID:341 CPU:5.4% MEM:6.2% DISK_USED:1%
+[2026-12-15 12:24:14] PID:360 CPU:3.4% MEM:4.3% DISK_USED:1%
+[2026-12-15 12:24:15] PID:360 CPU:0.2% MEM:4.3% DISK_USED:1%
+[2026-12-15 12:24:16] PID:360 CPU:2.6% MEM:4.6% DISK_USED:1%
 ```
 
 한 줄은 다음과 같이 나뉜다.
 
 | 부분 | 뜻 | 장애를 추적할 때 |
 |---|---|---|
-| `[2026-12-14 12:54:46]` | 기록 시각. 연-월-일 시:분:초(한국 시간) | 줄이 빠진 시각이 중단된 시각이다 |
-| `PID:341` | 앱의 프로세스 번호 | 바뀌었으면 그사이 재시작된 것이다 |
-| `CPU:7.2%` | 최근 1초 동안의 전체 CPU 사용률 | 갑자기 오르면 부하나 무한 반복을 의심한다 |
-| `MEM:6.2%` | 전체 메모리 사용률 | 내려오지 않고 계속 오르면 누수를 의심한다 |
+| `[2026-12-15 12:24:14]` | 기록 시각. 연-월-일 시:분:초(한국 시간) | 줄이 빠진 시각이 중단된 시각이다 |
+| `PID:360` | 앱의 프로세스 번호 | 바뀌었으면 그사이 재시작된 것이다 |
+| `CPU:3.4%` | 최근 1초 동안의 전체 CPU 사용률 | 갑자기 오르면 부하나 무한 반복을 의심한다 |
+| `MEM:4.3%` | 전체 메모리 사용률 | 내려오지 않고 계속 오르면 누수를 의심한다 |
 | `DISK_USED:1%` | 루트 파티션(`/`) 사용률 | 80%에 가까워지면 정리한다 |
 
 이렇게 비교하려면 지난 기록이 남아 있어야 하므로 `>`가 아닌 `>>`로 쓴다. 매분 실행할 때 3분 뒤의 결과가 다르다.
@@ -2782,34 +2787,44 @@ rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
 
 ```text
 $ ls -l /tmp/rot            (10MB 파일을 한 번 회전한 뒤)
--rw-r--r-- 1 agent-admin agent-core 10485760 Dec 14 14:26 monitor.20261214-142616.log
--rw-rw---- 1 agent-admin agent-core        0 Dec 14 14:26 monitor.log
+-rw-r--r-- 1 agent-admin agent-core 10485760 Dec 15 12:24 monitor.20261215-122420.log
+-rw-rw---- 1 agent-admin agent-core        0 Dec 15 12:24 monitor.log
 
 $ ls /tmp/rot               (12번 더 회전한 뒤)
-monitor.20261214-142620.log
-monitor.20261214-142621.log
-monitor.20261214-142622.log
-monitor.20261214-142623.log
-monitor.20261214-142624.log
-monitor.20261214-142625.log
-monitor.20261214-142626.log
-monitor.20261214-142627.log
-monitor.20261214-142628.log
+monitor.20261215-122425.log
+monitor.20261215-122426.log
+monitor.20261215-122427.log
+monitor.20261215-122428.log
+monitor.20261215-122429.log
+monitor.20261215-122430.log
+monitor.20261215-122431.log
+monitor.20261215-122432.log
+monitor.20261215-122433.log
 monitor.log
 
 $ ls /tmp/rot | wc -l
 10
 ```
 
-**cron이 자동으로 회전하는지도 확인했다.** 실제 `monitor.log`를 10MB로 키우고 손대지 않은 결과, 14:25에 회전되고 새 파일에 기록이 이어졌다.
+**실제 로그 폴더에서도 확인했다.** 위의 시험은 빈 파일의 크기만 늘린 것이므로, 실제 형식의 로그 줄로 `monitor.log`를 채워 cron과 같은 명령으로 한 번 더 시험했다.
+
+| 상황 | `monitor.log` 크기 | logrotate 실행 결과 |
+|---|---|---|
+| 10MB 직전까지 채움 | 10485719바이트 | 회전하지 않음 |
+| `monitor.sh`가 한 줄을 더 기록함 | 10485780바이트 | `monitor.20261215-123106.log`로 회전 |
+| 12번 더 채우고 회전함 | – | 현재 파일을 더해 **10개** |
+
+회전 전의 171898줄은 회전된 파일에 모두 남았고, 다음 기록은 새 `monitor.log`에 이어졌다.
+
+**cron이 자동으로 회전하는지도 확인했다.** 실제 `monitor.log`를 10MB 이상으로 채우고 손대지 않은 결과, 12:35에 회전되고 새 파일에 기록이 이어졌다.
 
 ```text
-$ ls -l /var/log/agent-app/monitor*.log          (14:22, 회전 전)
-10485760 Dec 14 14:22 monitor.log
+$ ls -l /var/log/agent-app/monitor*.log          (12:32, 회전 전)
+10485961 Dec 15 12:32 monitor.log
 
-$ ls -l /var/log/agent-app/monitor*.log          (14:26, 회전 후)
-10485882 Dec 14 14:24 monitor.20261214-142501.log
-     122 Dec 14 14:26 monitor.log
+$ ls -l /var/log/agent-app/monitor*.log          (12:36, 회전 후)
+10486083 Dec 15 12:34 monitor.20261215-123501.log
+     122 Dec 15 12:36 monitor.log
 ```
 
 **판정: 정상.** 로그 형식이 요구사항과 같다. 10MB(10485760바이트)에서 회전하고, 13번 회전한 뒤에도 파일은 10개다. 회전은 cron이 자동으로 실행한다. 증거: [08_rotation.txt](docs/evidence/08_rotation.txt)
@@ -2946,22 +2961,22 @@ tail -n 3 /var/log/agent-app/monitor.log
 
 ```text
 $ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
-2026-12-14 12:55:09
+2026-12-15 12:24:33
 3
 
 $ sleep 130                 (출력 없음)
 
 $ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
-2026-12-14 12:57:19
+2026-12-15 12:26:43
 5
 
 $ tail -n 3 /var/log/agent-app/monitor.log
-[2026-12-14 12:54:48] PID:341 CPU:5.4% MEM:6.2% DISK_USED:1%
-[2026-12-14 12:56:02] PID:341 CPU:8.4% MEM:6.3% DISK_USED:1%
-[2026-12-14 12:57:03] PID:341 CPU:8.2% MEM:6.9% DISK_USED:1%
+[2026-12-15 12:24:16] PID:360 CPU:2.6% MEM:4.6% DISK_USED:1%
+[2026-12-15 12:25:02] PID:360 CPU:2.9% MEM:5.1% DISK_USED:1%
+[2026-12-15 12:26:02] PID:360 CPU:3.9% MEM:4.4% DISK_USED:1%
 ```
 
-**판정: 정상.** 직접 실행하지 않고 130초를 기다리는 동안 3줄에서 5줄로 늘었고, 12:56과 12:57에 한 줄씩 기록됐다. 증거: [07_cron.txt](docs/evidence/07_cron.txt)
+**판정: 정상.** 직접 실행하지 않고 130초를 기다리는 동안 3줄에서 5줄로 늘었고, 12:25와 12:26에 한 줄씩 기록됐다. 증거: [07_cron.txt](docs/evidence/07_cron.txt)
 
 ## 3. 보너스 과제
 
@@ -3003,20 +3018,20 @@ su - agent-admin -c '$AGENT_HOME/bin/report.sh'
 ```text
 ====== STATISTICS REPORT ======
 [CPU]
-Average : 6.6%
-Maximum : 8.4% at 2026-12-14 12:56:02
-Minimum : 4.0% at 2026-12-14 12:54:47
+Average : 2.6%
+Maximum : 3.9% at 2026-12-15 12:26:02
+Minimum : 0.2% at 2026-12-15 12:24:15
 [Memory]
-Average : 6.4%
-Maximum : 6.9% at 2026-12-14 12:57:03
-Minimum : 6.2% at 2026-12-14 12:54:46
+Average : 4.5%
+Maximum : 5.1% at 2026-12-15 12:25:02
+Minimum : 4.3% at 2026-12-15 12:24:14
 [Disk]
 Average : 1.0%
-Maximum : 1.0% at 2026-12-14 12:54:46
-Minimum : 1.0% at 2026-12-14 12:54:46
+Maximum : 1.0% at 2026-12-15 12:24:14
+Minimum : 1.0% at 2026-12-15 12:24:14
 [Samples]
 Data Points: 5 samples
-Period     : 2026-12-14 12:54:46 ~ 2026-12-14 12:57:03
+Period     : 2026-12-15 12:24:14 ~ 2026-12-15 12:26:02
 ```
 
 계산과 구간 지정이 맞는지는 값을 아는 예시 로그로 확인한다. CPU 평균은 (10.2 + 18.7 + 25.3) / 3 = 18.1, 메모리 평균은 (3.2 + 5.0 + 9.8) / 3 = 6.0이어야 한다.
@@ -3263,7 +3278,7 @@ rm -r /tmp/ret'
 
 ```text
 $ $AGENT_HOME/bin/log_retention.sh; echo exit=$?        (첫 번째 실행)
-[INFO] 압축/이동: /tmp/ret/log/old8d.log -> /tmp/ret/archive/old8d.log.20261214-125720.gz
+[INFO] 압축/이동: /tmp/ret/log/old8d.log -> /tmp/ret/archive/old8d.log.20261215-122643.gz
 [INFO] 삭제: /tmp/ret/archive/a31d.gz
 [INFO] 완료: 압축 1 건, 삭제 1 건
 exit=0
@@ -3271,7 +3286,7 @@ exit=0
 $ ls /tmp/ret/log /tmp/ret/archive
 /tmp/ret/archive:
 a29d.gz
-old8d.log.20261214-125720.gz
+old8d.log.20261215-122643.gz
 
 /tmp/ret/log:
 new6d.log
@@ -3281,11 +3296,11 @@ $ $AGENT_HOME/bin/log_retention.sh; echo exit=$?        (두 번째 실행: 대�
 exit=0
 
 $ AGENT_LOG_DIR=/nonexistent $AGENT_HOME/bin/log_retention.sh; echo exit=$?
-[2026-12-14 12:57:20] [WARNING] 로그 디렉토리가 없습니다: /nonexistent
+[2026-12-15 12:26:43] [WARNING] 로그 디렉토리가 없습니다: /nonexistent
 exit=1
 
 $ ARCHIVE_DIR=/root/archive $AGENT_HOME/bin/log_retention.sh; echo exit=$?
-[2026-12-14 12:57:20] [WARNING] 아카이브 디렉토리를 만들 수 없습니다: /root/archive
+[2026-12-15 12:26:43] [WARNING] 아카이브 디렉토리를 만들 수 없습니다: /root/archive
 exit=1
 ```
 
@@ -3347,12 +3362,12 @@ exit=1
 
 증거 파일은 다음과 같이 얻었다.
 
-- **01~11번(08번 제외):** 2026-12-12에 같은 설정을 스크립트로 적용한 컨테이너
-- **[08_rotation.txt](docs/evidence/08_rotation.txt):** 2026-12-14에 logrotate로 바꾼 뒤 다시 확인한 기록
-- **[12_restart.txt](docs/evidence/12_restart.txt):** 2026-12-14에 컨테이너를 재시작한 뒤 `start.sh`로 복구한 기록
-- **[13_manual_steps.txt](docs/evidence/13_manual_steps.txt):** 2026-12-14에 설정 전 상태로 시작한 시험용 컨테이너(`b4-practice`)에서 2절과 3절의 명령을 차례로 실행한 기록
-- **[14_review.txt](docs/evidence/14_review.txt):** 2026-12-14에 시험용 컨테이너에서 명령 비교, 리슨 실패, nginx 전환, 로그 급증 대응을 확인한 기록
-- **[15_checks.txt](docs/evidence/15_checks.txt):** 2026-12-14에 시험용 컨테이너에서 SSH, 부트 성공과 실패, 관제 사례, 권한, cron, 자동 회전을 항목별로 확인한 기록
+2026-12-15에 **현재 구성(logrotate로 로그 회전)으로 전체를 다시 시험한 기록**이다. 01, 02, 03, 12번과 04~11번은 각각 한 컨테이너에서 이어서, 13, 14, 15번은 각각 새로 만든 컨테이너에서 시험했다. 시각은 모두 한국 시간이다.
+
+- **01~12번:** `start.sh`로 설정한 컨테이너에서 과제 항목별로 확인한 기록. 파일마다 끝이나 항목 아래에 `[PASS]`로 판정을 적었다. [12_restart.txt](docs/evidence/12_restart.txt)는 컨테이너를 재시작한 뒤 `start.sh`로 복구한 기록이다.
+- **[13_manual_steps.txt](docs/evidence/13_manual_steps.txt):** `start.sh`를 쓰지 않고, 설정 전 상태의 컨테이너에서 2절과 3절의 명령을 차례로 실행한 기록
+- **[14_review.txt](docs/evidence/14_review.txt):** 명령 비교, 리슨 실패, nginx 전환, 로그 급증 대응을 확인한 기록
+- **[15_checks.txt](docs/evidence/15_checks.txt):** SSH, 부트 성공과 실패, 관제 사례, 권한, cron, 자동 회전을 시험 방법과 함께 정리한 기록
 
 ## 5. 자동화 스크립트 소스코드
 
@@ -3458,17 +3473,16 @@ CPU를 두 번 읽는 이유는 `/proc/stat`이 부팅 이후의 누적값이기
 
 ```text
 $ ps -ef | grep agent-app                       (긴 줄은 줄임)
-root         282       1  runuser -l agent-admin -c ... agent-app-linux-x86
-agent-a+     283     282  /home/agent-admin/agent-app/agent-app-linux-x86
-agent-a+     285     283  /home/agent-admin/agent-app/agent-app-linux-x86
-root         292     286  bash -c ps -ef | grep agent-app
-root         294     292  grep agent-app
+root         285       1  runuser -l agent-admin -c ... agent-app-linux-x86
+agent-a+     286     285  /home/agent-admin/agent-app/agent-app-linux-x86
+agent-a+     288     286  /home/agent-admin/agent-app/agent-app-linux-x86
+root         296     289  grep agent-app
 
 $ pgrep -n -x agent-app-linux
-285
+288
 ```
 
-앱은 283, 285번뿐인데 `ps | grep`은 실행 도구와 `grep` 자신까지 5줄을 보여 준다. 앱이 죽어도 `grep` 줄이 남아 **정상으로 잘못 판단**할 수 있다. `pgrep -x`는 이름이 정확히 같은 것만 찾고, 없으면 종료 코드 1을 돌려주어 스크립트에서 바로 판단할 수 있다. `ps`는 실행 계정이나 부모 프로세스를 사람이 자세히 볼 때 쓴다(2.6).
+앱은 286, 288번뿐인데 `ps | grep`은 실행 도구와 `grep` 자신까지 4줄을 보여 준다. 앱이 죽어도 `grep` 줄이 남아 **정상으로 잘못 판단**할 수 있다. `pgrep -x`는 이름이 정확히 같은 것만 찾고, 없으면 종료 코드 1을 돌려주어 스크립트에서 바로 판단할 수 있다. `ps`는 실행 계정이나 부모 프로세스를 사람이 자세히 볼 때 쓴다(2.6).
 
 **포트: `netstat` 대신 `ss`.** 둘 다 열린 포트와 연결을 보여 주고 `-tuln` 옵션의 뜻도 같다.
 
@@ -3542,7 +3556,7 @@ su - agent-admin -c 'APP_NAME=nginx AGENT_PORT=80 AGENT_LOG_DIR=/var/log/web-mon
 </details>
 
 ```text
-Checking process 'nginx'... [OK] (PID: 734)
+Checking process 'nginx'... [OK] (PID: 722)
 Checking port 80... [OK]
 ...
 [INFO] Log appended: /var/log/web-monitor/monitor.log

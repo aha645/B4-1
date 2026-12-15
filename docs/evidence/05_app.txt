@@ -1,15 +1,29 @@
+# 환경 변수, 키 파일, 앱 실행 확인 (2026-12-15)
+# docker-compose up 으로 새로 만든 컨테이너에 start.sh 로 README 2절의 설정을 모두 적용한 뒤 root 로 실행했다.
+# 관제는 현재의 monitor.sh, 로그 회전은 logrotate 로 구성된 상태다.
 
-$ runuser -l agent-admin -c 'env | grep ^AGENT_'
+$ su - agent-admin -c 'env | grep ^AGENT_'
 AGENT_UPLOAD_DIR=/home/agent-admin/agent-app/upload_files
 AGENT_PORT=15034
 AGENT_KEY_PATH=/home/agent-admin/agent-app/api_keys/t_secret.key
 AGENT_HOME=/home/agent-admin/agent-app
 AGENT_LOG_DIR=/var/log/agent-app
 
-$ runuser -u agent-admin -- cat /home/agent-admin/agent-app/api_keys/t_secret.key
+$ su - agent-admin -c 'cat $AGENT_KEY_PATH; wc -l < $AGENT_KEY_PATH'
 agent_api_key_test
+1
 
-$ docker logs agent-server   (Boot Sequence)
+$ ls -l /home/agent-admin/agent-app/api_keys
+total 8
+lrwxrwxrwx  1 agent-admin agent-core 12 Dec 15 12:27 secret.key -> t_secret.key
+-rw-rw----+ 1 agent-admin agent-core 19 Dec 15 12:27 t_secret.key
+
+# 앱의 부팅 과정. start.sh 로 실행한 앱의 출력은 docker logs 에 남는다(Mac 터미널에서 실행). 마지막으로 시작한 부분의 16줄이다.
+
+$ docker logs agent-server 2>&1 | grep -n 'Starting Agent' | tail -n 1
+36:>>> Starting Agent Boot Sequence...
+
+$ docker logs agent-server 2>&1 | tail -n +36 | head -n 16
 >>> Starting Agent Boot Sequence...
 [1/5] Checking User Account               [OK]
    ... Running as service user 'agent-admin' (uid=1000)
@@ -24,18 +38,28 @@ $ docker logs agent-server   (Boot Sequence)
 ------------------------------------------------------------
 All Boot Checks Passed!
 Agent READY
-2026-12-12 20:03:53,322 [INFO] [SafetyGuard] Process priority lowered (nice=10).
-2026-12-12 20:03:53,322 [INFO] Agent listening at port 15034
+2026-12-15 12:28:20,401 [INFO] [SafetyGuard] Process priority lowered (nice=10).
+2026-12-15 12:28:20,401 [INFO] Agent listening at port 15034
 
-$ ss -tlnp | grep 15034
-LISTEN 1      1            0.0.0.0:15034      0.0.0.0:*                               
+$ ss -tulnp | grep 15034
+tcp   LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*
 
-$ ps -o user,pid,ppid,ni,args -C agent-app-linux-x86
-USER         PID    PPID  NI COMMAND
-agent-a+     269     268   0 /home/agent-admin/agent-app/agent-app-linux-x86
-agent-a+     271     269  10 /home/agent-admin/agent-app/agent-app-linux-x86
+$ ps -o user:12,pid,ppid,ni,args -C agent-app-linux-x86
+USER             PID    PPID  NI COMMAND
+agent-admin      386     384   0 /home/agent-admin/agent-app/agent-app-linux-x86
+agent-admin      388     386  10 /home/agent-admin/agent-app/agent-app-linux-x86
 
-[PASS] Agent READY 출력
+# root 로 실행하면 거부되는지 확인한다
+
+$ cd /home/agent-admin/agent-app; env AGENT_HOME=/home/agent-admin/agent-app AGENT_PORT=15034 AGENT_UPLOAD_DIR=/home/agent-admin/agent-app/upload_files AGENT_KEY_PATH=/home/agent-admin/agent-app/api_keys AGENT_LOG_DIR=/var/log/agent-app timeout 10 ./agent-app-linux-x86 2>&1 | head -n 3
+>>> Starting Agent Boot Sequence...
+[1/5] Checking User Account               [FAIL]
+   >>> Error: Running as 'root' is forbidden.
+
+[PASS] 환경 변수 5개
+[PASS] 키 파일 내용 1줄
 [PASS] Boot 5단계 모두 [OK]
+[PASS] Agent READY 출력
 [PASS] 0.0.0.0:15034 LISTEN
+[PASS] 일반 계정 agent-admin 으로 실행
 [PASS] root 로는 앱이 기동되지 않음

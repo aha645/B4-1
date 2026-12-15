@@ -1,25 +1,40 @@
-# (1) 대상 0개
+# log_retention.sh(보너스 2) 확인 (2026-12-15)
+# docker-compose up 으로 새로 만든 컨테이너에 start.sh 로 README 2절의 설정을 모두 적용한 뒤 root 로 실행했다.
+# 관제는 현재의 monitor.sh, 로그 회전은 logrotate 로 구성된 상태다.
+# 실제 로그를 건드리지 않도록 /tmp/ret 에 시험용 파일을 만들고, 파일의 날짜를 과거로 바꿔 시험했다.
 
-$ runuser -u agent-admin -- env AGENT_LOG_DIR=/tmp/ret/log ARCHIVE_DIR=/tmp/ret/archive /home/agent-admin/agent-app/bin/log_retention.sh; echo exit=$?
+===== (1) 대상 0개 =====
+
+$ su - agent-admin -c 'mkdir -p /tmp/ret/log /tmp/ret/archive'
+
+$ su - agent-admin -c 'AGENT_LOG_DIR=/tmp/ret/log ARCHIVE_DIR=/tmp/ret/archive $AGENT_HOME/bin/log_retention.sh; echo exit=$?'
 [INFO] 완료: 압축 0 건, 삭제 0 건
 exit=0
 
-# (2) 8일/6일/사용 중 로그, 31일/29일 아카이브
+[PASS] 대상이 없으면 정상 종료
+
+===== (2) 8일/6일/사용 중 로그, 31일/29일 아카이브 =====
+
+$ su - agent-admin -c 'cd /tmp/ret; echo old > log/old8d.log; echo new > log/new6d.log; echo held > log/held.log; echo a > archive/a31d.gz; echo a > archive/a29d.gz; touch -d "8 days ago" log/old8d.log log/held.log; touch -d "6 days ago" log/new6d.log; touch -d "31 days ago" archive/a31d.gz; touch -d "29 days ago" archive/a29d.gz'
+
+# held.log 는 다른 프로그램이 열고 있는 상태로 만든다
+
+$ su - agent-admin -c 'exec sleep 30 < /tmp/ret/log/held.log' > /dev/null 2>&1 &
 
 $ ls -l --time-style=long-iso /tmp/ret/log /tmp/ret/archive
 /tmp/ret/archive:
 total 8
--rw-r--r-- 1 agent-admin agent-admin 2 2026-11-13 20:06 a29d.gz
--rw-r--r-- 1 agent-admin agent-admin 2 2026-11-11 20:06 a31d.gz
+-rw-rw-r-- 1 agent-admin agent-admin 2 2026-11-16 12:36 a29d.gz
+-rw-rw-r-- 1 agent-admin agent-admin 2 2026-11-14 12:36 a31d.gz
 
 /tmp/ret/log:
 total 12
--rw-r--r-- 1 agent-admin agent-admin 5 2026-12-04 20:06 held.log
--rw-r--r-- 1 agent-admin agent-admin 4 2026-12-06 20:06 new6d.log
--rw-r--r-- 1 agent-admin agent-admin 4 2026-12-04 20:06 old8d.log
+-rw-rw-r-- 1 agent-admin agent-admin 5 2026-12-07 12:36 held.log
+-rw-rw-r-- 1 agent-admin agent-admin 4 2026-12-09 12:36 new6d.log
+-rw-rw-r-- 1 agent-admin agent-admin 4 2026-12-07 12:36 old8d.log
 
-$ runuser -u agent-admin -- env AGENT_LOG_DIR=/tmp/ret/log ARCHIVE_DIR=/tmp/ret/archive /home/agent-admin/agent-app/bin/log_retention.sh; echo exit=$?
-[INFO] 압축/이동: /tmp/ret/log/old8d.log -> /tmp/ret/archive/old8d.log.20261212-200643.gz
+$ su - agent-admin -c 'AGENT_LOG_DIR=/tmp/ret/log ARCHIVE_DIR=/tmp/ret/archive $AGENT_HOME/bin/log_retention.sh; echo exit=$?'
+[INFO] 압축/이동: /tmp/ret/log/old8d.log -> /tmp/ret/archive/old8d.log.20261215-123608.gz
 [INFO] 사용 중이라 건너뜀: /tmp/ret/log/held.log
 [INFO] 삭제: /tmp/ret/archive/a31d.gz
 [INFO] 완료: 압축 1 건, 삭제 1 건
@@ -28,13 +43,16 @@ exit=0
 $ ls -l --time-style=long-iso /tmp/ret/log /tmp/ret/archive
 /tmp/ret/archive:
 total 8
--rw-r--r-- 1 agent-admin agent-admin  2 2026-11-13 20:06 a29d.gz
--rw-r--r-- 1 agent-admin agent-admin 34 2026-12-12 20:06 old8d.log.20261212-200643.gz
+-rw-rw-r-- 1 agent-admin agent-admin  2 2026-11-16 12:36 a29d.gz
+-rw-rw-r-- 1 agent-admin agent-admin 34 2026-12-15 12:36 old8d.log.20261215-123608.gz
 
 /tmp/ret/log:
 total 8
--rw-r--r-- 1 agent-admin agent-admin 5 2026-12-04 20:06 held.log
--rw-r--r-- 1 agent-admin agent-admin 4 2026-12-06 20:06 new6d.log
+-rw-rw-r-- 1 agent-admin agent-admin 5 2026-12-07 12:36 held.log
+-rw-rw-r-- 1 agent-admin agent-admin 4 2026-12-09 12:36 new6d.log
+
+$ zcat /tmp/ret/archive/old8d.log.*.gz
+old
 
 [PASS] 8일 로그 압축/이동(내용 보존)
 [PASS] 6일 로그 유지
@@ -42,12 +60,17 @@ total 8
 [PASS] 31일 아카이브 삭제
 [PASS] 29일 아카이브 유지
 
-# (3) 예외 처리
+===== (3) 예외 처리 =====
 
-$ runuser -u agent-admin -- env AGENT_LOG_DIR=/nonexistent /home/agent-admin/agent-app/bin/log_retention.sh; echo exit=$?
-[2026-12-12 20:06:47] [WARNING] 로그 디렉토리가 없습니다: /nonexistent
+$ su - agent-admin -c 'AGENT_LOG_DIR=/nonexistent $AGENT_HOME/bin/log_retention.sh; echo exit=$?'
+[2026-12-15 12:36:08] [WARNING] 로그 디렉토리가 없습니다: /nonexistent
 exit=1
 
-$ runuser -u agent-admin -- env ARCHIVE_DIR=/root/archive /home/agent-admin/agent-app/bin/log_retention.sh; echo exit=$?
-[2026-12-12 20:06:47] [WARNING] 아카이브 디렉토리를 만들 수 없습니다: /root/archive
+$ su - agent-admin -c 'ARCHIVE_DIR=/root/archive $AGENT_HOME/bin/log_retention.sh; echo exit=$?'
+[2026-12-15 12:36:08] [WARNING] 아카이브 디렉토리를 만들 수 없습니다: /root/archive
 exit=1
+
+[PASS] 폴더가 없으면 경고 후 종료
+[PASS] 권한이 부족하면 경고 후 종료
+
+$ rm -r /tmp/ret

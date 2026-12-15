@@ -1,3 +1,11 @@
+# 방화벽 설정과 외부 접속 시험 (2026-12-15)
+# docker-compose up 으로 새로 만든 컨테이너에 start.sh 로 README 2절의 설정을 모두 적용한 뒤 root 로 실행했다.
+# 관제는 현재의 monitor.sh, 로그 회전은 logrotate 로 구성된 상태다.
+
+# 시험을 시작한 시각
+
+$ date '+%F %T %Z'
+2026-12-15 12:50:49 KST
 
 $ ufw status verbose
 Status: active
@@ -12,12 +20,33 @@ To                         Action      From
 20022/tcp (v6)             ALLOW IN    Anywhere (v6)              # SSH
 15034/tcp (v6)             ALLOW IN    Anywhere (v6)              # APP
 
+# 허용하지 않은 8080 에서도 서비스를 실행한다. 그래야 "서비스가 없어서"가 아니라 "방화벽이 막아서" 실패한 것임을 알 수 있다.
 
-$ ss -ltn | grep 8080   (시험용 서비스)
-LISTEN 0      128          0.0.0.0:8080       0.0.0.0:*          
-LISTEN 0      128             [::]:8080          [::]:*          
+$ /usr/sbin/sshd -p 8080
 
-# 별도 컨테이너에서 접속 시험
-[PASS] 20022/tcp open
-[PASS] 15034/tcp open
-[PASS] 8080/tcp blocked
+$ ss -ltn | grep 8080
+LISTEN 0      128          0.0.0.0:8080       0.0.0.0:*
+LISTEN 0      128             [::]:8080          [::]:*
+
+# 다른 컨테이너에서 접속한다(Mac 터미널에서 실행)
+
+$ IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' agent-server)
+docker run --rm --platform linux/amd64 agent-server:b4-1 bash -c "
+for p in 20022 15034 8080; do
+  timeout 3 bash -c \"</dev/tcp/$IP/\$p\" 2>/dev/null && echo \"\$p open\" || echo \"\$p blocked\"
+done"
+20022 open
+15034 open
+8080 blocked
+
+$ pkill -f '[s]shd.*-p 8080'
+
+[PASS] 방화벽 활성화
+[PASS] 허용 규칙은 20022/tcp 와 15034/tcp 뿐
+[PASS] 20022, 15034 접속 허용
+[PASS] 8080 접속 차단
+
+# 시험을 마친 시각
+
+$ date '+%F %T %Z'
+2026-12-15 12:51:08 KST

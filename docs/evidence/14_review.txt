@@ -1,29 +1,32 @@
-# 평가 보완을 위해 시험용 컨테이너에서 확인한 기록 (2026-12-14)
-# start.sh 로 설정한 뒤 root 로 실행했다. nginx 는 5.2 확인용으로만 설치했고 이미지에는 없다.
+# 명령 비교, 로그 급증 대응, 리슨 실패, nginx 전환 확인 (2026-12-15)
+# docker-compose up 으로 새로 만든 컨테이너에 start.sh 로 README 2절의 설정을 모두 적용한 뒤 root 로 실행했다.
+# 관제는 현재의 monitor.sh, 로그 회전은 logrotate 로 구성된 상태다.
+# nginx 는 README 5.2 확인용으로만 설치했고 이미지에는 없다.
 
 ===== #1 ss 원문 =====
 
 $ ss -tuln
 Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+udp   UNCONN 0      0         127.0.0.11:43481      0.0.0.0:*
 tcp   LISTEN 0      128          0.0.0.0:20022      0.0.0.0:*
+tcp   LISTEN 0      4096      127.0.0.11:38859      0.0.0.0:*
 tcp   LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*
 tcp   LISTEN 0      128             [::]:20022         [::]:*
 
 ===== #9 명령 비교 =====
 
 $ ps -ef | grep agent-app
-root         282       1  0 13:55 ?        00:00:00 runuser -l agent-admin -c          cd "$AGENT_HOME" &&         exec env --default-signal=INT,QUIT AGENT_KEY_PATH="$AGENT_HOME/api_keys" "$AGENT_HOME/agent-app-linux-x86"
-agent-a+     283     282  0 13:55 ?        00:00:00 /home/agent-admin/agent-app/agent-app-linux-x86
-agent-a+     285     283 22 13:55 ?        00:00:02 /home/agent-admin/agent-app/agent-app-linux-x86
-root         292     286  0 13:55 ?        00:00:00 bash -c ps -ef | grep agent-app
-root         294     292  0 13:55 ?        00:00:00 grep agent-app
+root         285       1  0 12:37 ?        00:00:00 runuser -l agent-admin -c          cd "$AGENT_HOME" &&         exec env --default-signal=INT,QUIT AGENT_KEY_PATH="$AGENT_HOME/api_keys" "$AGENT_HOME/agent-app-linux-x86"
+agent-a+     286     285  0 12:37 ?        00:00:00 /home/agent-admin/agent-app/agent-app-linux-x86
+agent-a+     288     286 25 12:37 ?        00:00:03 /home/agent-admin/agent-app/agent-app-linux-x86
+root         296     289  0 12:37 ?        00:00:00 grep agent-app
 
 $ pgrep -x agent-app-linux
-283
-285
+286
+288
 
 $ pgrep -n -x agent-app-linux
-285
+288
 
 $ command -v ss; command -v netstat || echo "netstat: 설치되어 있지 않음"
 /usr/bin/ss
@@ -33,101 +36,132 @@ netstat: 설치되어 있지 않음
 
 $ df -h /var/log/agent-app; du -sh /var/log/agent-app
 Filesystem      Size  Used Avail Use% Mounted on
-overlay         394G  335M  394G   1% /
+/dev/vdb1       393G  421M  393G   1% /var/log/agent-app
 4.0K	/var/log/agent-app
 
 $ ls -lS /var/log/agent-app
 total 4
--rw-rw----+ 1 agent-admin agent-core 1146 Dec 14 13:55 agent_app.log
-
-$ fuser -v /var/log/agent-app/agent_app.log
-Cannot stat file /proc/283/fd/0: Permission denied
-Cannot stat file /proc/283/fd/1: Permission denied
-Cannot stat file /proc/283/fd/2: Permission denied
-Cannot stat file /proc/285/fd/0: Permission denied
-Cannot stat file /proc/285/fd/1: Permission denied
-Cannot stat file /proc/285/fd/2: Permission denied
-Cannot stat file /proc/285/fd/3: Permission denied
-Cannot stat file /proc/285/fd/4: Permission denied
+-rw-rw----+ 1 agent-admin agent-core 1146 Dec 15 12:37 agent_app.log
 
 # 쓰는 중인 로그를 비운다(파일은 유지)
 
 $ truncate -s 0 /var/log/agent-app/agent_app.log; stat -c "%s bytes" /var/log/agent-app/agent_app.log; sleep 15; stat -c "%s bytes, %b blocks" /var/log/agent-app/agent_app.log; tail -n 2 /var/log/agent-app/agent_app.log
 0 bytes
-444 bytes, 8 blocks
-2026-12-14 13:55:51,077 [INFO] [Memory] Increasing... (+25 MB) Total: 150 MB
-2026-12-14 13:55:51,077 [INFO] [CPU] Occupy core for 5s (Level 6)
+666 bytes, 8 blocks
+2026-12-15 12:38:04,605 [INFO] [Memory] Increasing... (+25 MB) Total: 175 MB
+2026-12-15 12:38:04,605 [INFO] [CPU] Occupy core for 5s (Level 7)
+
+[PASS] 비운 뒤에도 새 기록이 이어짐
 
 # 비교: 쓰는 중인 파일을 rm 하면 공간이 바로 돌아오지 않는다(시험용 파일)
 
-$ exec 7>/tmp/big.log; head -c 50M /dev/zero >&7; rm /tmp/big.log; ls /tmp/big.log; stat -L -c "삭제 후에도 열려 있는 크기: %s bytes" /proc/self/fd/7 2>/dev/null || stat -L -c "%s" /proc/$$/fd/7
+$ exec 7>/tmp/big.log; head -c 50M /dev/zero >&7; rm /tmp/big.log; ls /tmp/big.log; stat -L -c "삭제 후에도 열려 있는 크기: %s bytes" /proc/$$/fd/7
 ls: cannot access '/tmp/big.log': No such file or directory
 삭제 후에도 열려 있는 크기: 52428800 bytes
 
-$ su - agent-admin -c '/home/agent-admin/agent-app/bin/monitor.sh >/dev/null'; awk -F'DISK_USED:' '{sub(/%/,"",$2); if ($2+0 > 80) print}' /var/log/agent-app/monitor.log | wc -l
+[PASS] 지운 파일이 계속 공간을 차지함
+
+# 디스크 사용률이 80% 를 넘은 기록의 수
+
+$ awk -F'DISK_USED:' '{sub(/%/,"",$2); if ($2+0 > 80) print}' /var/log/agent-app/monitor.log | wc -l
 0
 
-===== #18 프로세스는 살아 있지만 포트를 열지 못한 경우(이름만 같은 시험용 프로세스) =====
+===== #18 프로세스는 살아 있지만 포트를 열지 못한 경우 =====
 
-$ su - agent-admin -c '/home/agent-admin/agent-app/bin/monitor.sh; echo exit=$?'
+# 앱을 종료하고, 이름만 같고 포트를 열지 않는 시험용 프로세스(sleep 의 사본)를 실행한다
+
+$ pkill -INT -n -x agent-app-linux; sleep 3
+
+$ cp /bin/sleep /tmp/agent-app-linux-x86; /tmp/agent-app-linux-x86 60 > /dev/null 2>&1 &
+
+$ su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo exit=$?'
 ====== SYSTEM MONITOR RESULT ======
 
 [HEALTH CHECK]
-Checking process 'agent-app-linux-x86'... [OK] (PID: 356)
+Checking process 'agent-app-linux-x86'... [OK] (PID: 349)
 Checking port 15034... [FAIL]
-[2026-12-14 13:56:01] [ERROR] TCP port 15034 is not listening
+[2026-12-15 12:38:09] [ERROR] TCP port 15034 is not listening
 exit=1
+
+[PASS] 프로세스는 [OK], 포트는 [FAIL], exit=1
+
+$ pkill -f '^/tmp/agent-app-linux-x86'; rm /tmp/agent-app-linux-x86
 
 ===== #17 nginx 로 전환 =====
 
-$ ps -o user:12,pid,ppid,args -C nginx | head -3; ss -H -ltn "sport = :80"
+# nginx-light 를 설치한 뒤 실행한다
+
+$ nginx; sleep 1; ps -o user:12,pid,ppid,args -C nginx | head -3; ss -H -ltn "sport = :80"
 USER             PID    PPID COMMAND
-root             727       1 nginx: master process nginx
-www-data         728     727 nginx: worker process
+root             715       1 nginx: master process nginx
+www-data         716     715 nginx: worker process
 LISTEN 0      511    0.0.0.0:80 0.0.0.0:*
 LISTEN 0      511       [::]:80    [::]:*
 
-$ su - agent-admin -c 'APP_NAME=nginx AGENT_PORT=80 AGENT_LOG_DIR=/var/log/web-monitor CPU_LIMIT=70 MEM_LIMIT=80 /home/agent-admin/agent-app/bin/monitor.sh; echo exit=$?' | grep -vE '^(\[CPU|\[Mem|\[Disk|Average|Max|Min)'
+$ install -d -o agent-admin -g agent-core -m 2770 /var/log/web-monitor
+
+$ su - agent-admin -c 'APP_NAME=nginx AGENT_PORT=80 AGENT_LOG_DIR=/var/log/web-monitor CPU_LIMIT=70 MEM_LIMIT=80 $AGENT_HOME/bin/monitor.sh; echo exit=$?'
 ====== SYSTEM MONITOR RESULT ======
 
 [HEALTH CHECK]
-Checking process 'nginx'... [OK] (PID: 734)
+Checking process 'nginx'... [OK] (PID: 722)
 Checking port 80... [OK]
 Checking firewall... [OK] (active)
 
 [RESOURCE MONITORING]
-CPU Usage : 0.2%
-MEM Usage : 3.7%
+CPU Usage : 0.3%
+MEM Usage : 3.8%
 DISK Used : 1%
 
 
 ====== STATISTICS REPORT ======
+[CPU]
+Average : 0.3%
+Maximum : 0.3% at 2026-12-15 12:38:23
+Minimum : 0.3% at 2026-12-15 12:38:23
+[Memory]
+Average : 3.8%
+Maximum : 3.8% at 2026-12-15 12:38:23
+Minimum : 3.8% at 2026-12-15 12:38:23
+[Disk]
+Average : 1.0%
+Maximum : 1.0% at 2026-12-15 12:38:23
+Minimum : 1.0% at 2026-12-15 12:38:23
 [Samples]
 Data Points: 1 samples
-Period     : 2026-12-14 13:56:21 ~ 2026-12-14 13:56:21
+Period     : 2026-12-15 12:38:23 ~ 2026-12-15 12:38:23
 
 [INFO] Log appended: /var/log/web-monitor/monitor.log
 exit=0
 
+[PASS] 코드를 고치지 않고 nginx 를 관제
+
 $ cat /var/log/web-monitor/monitor.log
-[2026-12-14 13:56:21] PID:734 CPU:0.2% MEM:3.7% DISK_USED:1%
+[2026-12-15 12:38:23] PID:722 CPU:0.3% MEM:3.8% DISK_USED:1%
 
 $ nginx -s stop; sleep 1
 
-$ su - agent-admin -c 'APP_NAME=nginx AGENT_PORT=80 AGENT_LOG_DIR=/var/log/web-monitor /home/agent-admin/agent-app/bin/monitor.sh; echo exit=$?'
+$ su - agent-admin -c 'APP_NAME=nginx AGENT_PORT=80 AGENT_LOG_DIR=/var/log/web-monitor CPU_LIMIT=70 MEM_LIMIT=80 $AGENT_HOME/bin/monitor.sh; echo exit=$?'
 ====== SYSTEM MONITOR RESULT ======
 
 [HEALTH CHECK]
 Checking process 'nginx'... [FAIL]
-[2026-12-14 13:56:22] [ERROR] process 'nginx' is not running
+[2026-12-15 12:38:24] [ERROR] process 'nginx' is not running
 exit=1
+
+[PASS] nginx 가 꺼지면 exit=1
 
 ===== 사용 중인 로그 확인: fuser 는 앱과 같은 계정으로 실행해야 한다 =====
 
-$ su - agent-admin -c "fuser -v /var/log/agent-app/agent_app.log"
+$ /opt/agent-src/server/4_app.sh; sleep 11
+
+$ su - agent-admin -c 'fuser -v /var/log/agent-app/agent_app.log; echo exit=$?'
                      USER        PID ACCESS COMMAND
 /var/log/agent-app/agent_app.log:
-                     agent-admin    799 F.... agent-app-linux
+                     agent-admin    776 F.... agent-app-linux
 exit=0
-$ fuser -s (root)
+
+[PASS] 앱과 같은 계정은 사용 중임을 확인
+
+$ fuser -s /var/log/agent-app/agent_app.log 2>/dev/null; echo exit=$?
 exit=1

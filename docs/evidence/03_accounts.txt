@@ -1,3 +1,11 @@
+# 계정과 그룹 확인 (2026-12-15)
+# docker-compose up 으로 새로 만든 컨테이너에 start.sh 로 README 2절의 설정을 모두 적용한 뒤 root 로 실행했다.
+# 관제는 현재의 monitor.sh, 로그 회전은 logrotate 로 구성된 상태다.
+
+# 시험을 시작한 시각
+
+$ date '+%F %T %Z'
+2026-12-15 12:51:08 KST
 
 $ id agent-admin; id agent-dev; id agent-test
 uid=1000(agent-admin) gid=1002(agent-admin) groups=1002(agent-admin),1000(agent-common),1001(agent-core)
@@ -7,3 +15,11 @@ uid=1002(agent-test) gid=1004(agent-test) groups=1004(agent-test),1000(agent-com
 $ getent group agent-common agent-core
 agent-common:x:1000:agent-admin,agent-dev,agent-test
 agent-core:x:1001:agent-admin,agent-dev
+
+[PASS] agent-common: admin, dev, test
+[PASS] agent-core: admin, dev
+
+# 시험을 마친 시각
+
+$ date '+%F %T %Z'
+2026-12-15 12:51:08 KST

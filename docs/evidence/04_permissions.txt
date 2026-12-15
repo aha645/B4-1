@@ -1,25 +1,28 @@
+# 디렉토리 구조와 접근 권한 확인 (2026-12-15)
+# docker-compose up 으로 새로 만든 컨테이너에 start.sh 로 README 2절의 설정을 모두 적용한 뒤 root 로 실행했다.
+# 관제는 현재의 monitor.sh, 로그 회전은 logrotate 로 구성된 상태다.
 
 $ ls -ld /home/agent-admin /home/agent-admin/agent-app /home/agent-admin/agent-app/* /var/log/agent-app /var/log/monitor/agent-app/archive
-drwxr-x---+ 1 agent-admin agent-admin       92 Dec 12 20:03 /home/agent-admin
-drwxr-x---  1 agent-admin agent-common      84 Dec 12 20:03 /home/agent-admin/agent-app
--rwxr-x---  1 agent-admin agent-core   6498144 Dec 12 20:03 /home/agent-admin/agent-app/agent-app-linux-x86
-drwxrws---+ 1 agent-admin agent-core        44 Dec 12 20:03 /home/agent-admin/agent-app/api_keys
-drwxr-x---  1 agent-dev   agent-core        70 Dec 12 20:03 /home/agent-admin/agent-app/bin
-drwxrws---+ 1 agent-admin agent-common       0 Dec 12 20:03 /home/agent-admin/agent-app/upload_files
-drwxrws---+ 1 agent-admin agent-core        82 Dec 12 17:54 /var/log/agent-app
-drwxrws---+ 1 agent-admin agent-core         0 Dec 12 15:45 /var/log/monitor/agent-app/archive
+drwxr-x---+ 1 agent-admin agent-admin       84 Dec 15 12:28 /home/agent-admin
+drwxr-x---  1 agent-admin agent-common      84 Dec 15 12:27 /home/agent-admin/agent-app
+-rwxr-x---  1 agent-admin agent-core   6498144 Dec 15 12:27 /home/agent-admin/agent-app/agent-app-linux-x86
+drwxrws---+ 1 agent-admin agent-core        44 Dec 15 12:27 /home/agent-admin/agent-app/api_keys
+drwxr-x---  1 agent-dev   agent-core        70 Dec 15 12:27 /home/agent-admin/agent-app/bin
+drwxrws---+ 1 agent-admin agent-common       0 Dec 15 12:27 /home/agent-admin/agent-app/upload_files
+drwxrws---+ 1 agent-admin agent-core        82 Dec 15 12:28 /var/log/agent-app
+drwxrws---+ 1 agent-admin agent-core         0 Dec 15 12:27 /var/log/monitor/agent-app/archive
 
 $ ls -l /home/agent-admin/agent-app/api_keys /home/agent-admin/agent-app/bin
 /home/agent-admin/agent-app/api_keys:
 total 8
-lrwxrwxrwx  1 agent-admin agent-core 12 Dec 12 20:03 secret.key -> t_secret.key
--rw-rw----+ 1 agent-admin agent-core 19 Dec 12 20:03 t_secret.key
+lrwxrwxrwx  1 agent-admin agent-core 12 Dec 15 12:27 secret.key -> t_secret.key
+-rw-rw----+ 1 agent-admin agent-core 19 Dec 15 12:27 t_secret.key
 
 /home/agent-admin/agent-app/bin:
-total 24
--rwxr-x--- 1 agent-dev agent-core  2440 Dec 12 20:03 log_retention.sh
--rwxr-x--- 1 agent-dev agent-core 13576 Dec 12 20:03 monitor.sh
--rwxr-x--- 1 agent-dev agent-core  3051 Dec 12 20:03 report.sh
+total 32
+-rwxr-x--- 1 agent-dev agent-core  5892 Dec 15 12:27 log_retention.sh
+-rwxr-x--- 1 agent-dev agent-core 12559 Dec 15 12:27 monitor.sh
+-rwxr-x--- 1 agent-dev agent-core  7609 Dec 15 12:27 report.sh
 
 $ getfacl -p /home/agent-admin /home/agent-admin/agent-app/upload_files /home/agent-admin/agent-app/api_keys /var/log/agent-app
 # file: /home/agent-admin
@@ -76,19 +79,83 @@ default:group:agent-core:rwx
 default:mask::rwx
 default:other::---
 
-# 계정별 실제 접근 시험
-[PASS] agent-admin: upload_files 쓰기
-[PASS] agent-dev: upload_files 쓰기
-[PASS] agent-test: upload_files 쓰기
+# 계정별 실제 접근 시험: 파일을 직접 만들고, 읽고, 지운다
+
+$ su - agent-admin -c 'echo x > $AGENT_HOME/upload_files/admin.txt && cat $AGENT_HOME/upload_files/admin.txt && rm $AGENT_HOME/upload_files/admin.txt'
+x
+
+[PASS] agent-admin: upload_files 읽기/쓰기
+
+$ su - agent-dev -c 'echo x > $AGENT_HOME/upload_files/dev.txt && cat $AGENT_HOME/upload_files/dev.txt && rm $AGENT_HOME/upload_files/dev.txt'
+x
+
+[PASS] agent-dev: upload_files 읽기/쓰기
+
+$ su - agent-test -c 'echo x > $AGENT_HOME/upload_files/test.txt && cat $AGENT_HOME/upload_files/test.txt && rm $AGENT_HOME/upload_files/test.txt'
+x
+
+[PASS] agent-test: upload_files 읽기/쓰기
+
+$ su - agent-dev -c 'echo hello > $AGENT_HOME/upload_files/a.txt'
+
+$ su - agent-test -c 'echo world >> $AGENT_HOME/upload_files/a.txt && cat $AGENT_HOME/upload_files/a.txt && rm $AGENT_HOME/upload_files/a.txt'
+hello
+world
+
 [PASS] agent-dev 가 만든 파일을 agent-test 가 수정
-[PASS] agent-admin: /home/agent-admin/agent-app/api_keys 읽기/쓰기
-[PASS] agent-dev: /home/agent-admin/agent-app/api_keys 읽기/쓰기
-[PASS] agent-test: /home/agent-admin/agent-app/api_keys 조회 차단
-[PASS] agent-test: /home/agent-admin/agent-app/api_keys 쓰기 차단
+
+$ su - agent-admin -c 'ls $AGENT_HOME/api_keys >/dev/null && echo x > $AGENT_HOME/api_keys/t && cat $AGENT_HOME/api_keys/t && rm $AGENT_HOME/api_keys/t'
+x
+
+[PASS] agent-admin: api_keys 읽기/쓰기
+
+$ su - agent-dev -c 'ls $AGENT_HOME/api_keys >/dev/null && echo x > $AGENT_HOME/api_keys/t && cat $AGENT_HOME/api_keys/t && rm $AGENT_HOME/api_keys/t'
+x
+
+[PASS] agent-dev: api_keys 읽기/쓰기
+
+$ su - agent-test -c 'ls $AGENT_HOME/api_keys'
+ls: cannot open directory '/home/agent-admin/agent-app/api_keys': Permission denied
+
+[PASS] agent-test: api_keys 조회 차단
+
+$ su - agent-test -c 'touch $AGENT_HOME/api_keys/t'
+touch: cannot touch '/home/agent-admin/agent-app/api_keys/t': Permission denied
+
+[PASS] agent-test: api_keys 쓰기 차단
+
+$ su - agent-admin -c 'ls /var/log/agent-app >/dev/null && echo x > /var/log/agent-app/t && cat /var/log/agent-app/t && rm /var/log/agent-app/t'
+x
+
 [PASS] agent-admin: /var/log/agent-app 읽기/쓰기
+
+$ su - agent-dev -c 'ls /var/log/agent-app >/dev/null && echo x > /var/log/agent-app/t && cat /var/log/agent-app/t && rm /var/log/agent-app/t'
+x
+
 [PASS] agent-dev: /var/log/agent-app 읽기/쓰기
+
+$ su - agent-test -c 'ls /var/log/agent-app'
+ls: cannot open directory '/var/log/agent-app': Permission denied
+
 [PASS] agent-test: /var/log/agent-app 조회 차단
+
+$ su - agent-test -c 'touch /var/log/agent-app/t'
+touch: cannot touch '/var/log/agent-app/t': Permission denied
+
 [PASS] agent-test: /var/log/agent-app 쓰기 차단
+
+$ su - agent-test -c 'cat $AGENT_KEY_PATH'
+cat: /home/agent-admin/agent-app/api_keys/t_secret.key: Permission denied
+
 [PASS] agent-test: 키 파일 읽기 차단
+
+$ su - agent-test -c '$AGENT_HOME/bin/monitor.sh'
+-bash: line 1: /home/agent-admin/agent-app/bin/monitor.sh: Permission denied
+
 [PASS] agent-test: monitor.sh 실행 차단
+
+$ su - agent-dev -c 'sudo -n /usr/sbin/ufw disable'
+sudo: a password is required
+
 [PASS] agent-dev: sudo 는 'ufw status' 외 차단
+[PASS] monitor.sh 는 agent-dev:agent-core, 750

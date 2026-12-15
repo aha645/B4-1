@@ -1,44 +1,91 @@
-# 컨테이너 재시작 후 상태와 start.sh 복구 기록 (2026-12-14, 시험용 컨테이너)
+# 컨테이너 재시작 후 상태와 start.sh 복구 (2026-12-15)
+# docker-compose up 으로 새로 만든 컨테이너에 start.sh 로 README 2절의 설정을 모두 적용한 뒤 root 로 실행했다.
+# 관제는 현재의 monitor.sh, 로그 회전은 logrotate 로 구성된 상태다.
 
-# (1) 재시작 직후: 계정은 남아 있지만 방화벽, cron, 앱, sshd 는 꺼져 있다
-$ docker restart
-$ ps -eo user:12,args; ufw status; id agent-dev
+# 시험을 시작한 시각
+
+$ date '+%F %T %Z'
+2026-12-15 12:51:08 KST
+
+===== (1) 재시작 직후: 계정은 남아 있지만 방화벽, cron, 앱, sshd 는 꺼져 있다 =====
+
+$ docker restart agent-server
+agent-server
+
+# 1번 프로세스가 시작한 시각(재시작한 시각)
+$ ps -o lstart= -p 1
+Tue Dec 15 12:51:08 2026
+
+$ ps -eo user:12,args | grep -v "ps -eo"; ufw status; id agent-dev
 USER         COMMAND
 root         /sbin/docker-init -- sleep infinity
 root         sleep infinity
+root         bash
 Status: inactive
 uid=1001(agent-dev) gid=1003(agent-dev) groups=1003(agent-dev),1000(agent-common),1001(agent-core)
 
-# (2) start.sh 를 두 번 실행: 프로그램이 중복 실행되지 않는다
-$ /opt/agent-src/server/start.sh   (두 번)
-$ ps -eo user:12,pid,args; ss -tlnp; ufw status; monitor.sh; docker logs
+[PASS] 방화벽과 프로그램이 꺼진 것을 확인
+
+===== (2) start.sh 를 두 번 실행: 프로그램이 중복 실행되지 않는다 =====
+
+$ /opt/agent-src/server/start.sh | grep -vE "^Backing|^Rules|policy|rules accordingly"
 [1/4] 계정, 권한, 방화벽 설정
-[2/4] crontab 등록, cron 실행
+Firewall is active and enabled on system startup
+[2/4] logrotate 설정, crontab 등록, cron 실행
 [3/4] SSH 설정, sshd 실행
 [4/4] agent-app-linux-x86 실행
 [INFO] 완료: 앱의 시작 과정은 호스트에서 docker logs agent-server 로 확인한다
+
+$ /opt/agent-src/server/start.sh | grep -vE "^Backing|^Rules|policy|rules accordingly"
+[1/4] 계정, 권한, 방화벽 설정
+Firewall is active and enabled on system startup
+[2/4] logrotate 설정, crontab 등록, cron 실행
+[3/4] SSH 설정, sshd 실행
+[4/4] agent-app-linux-x86 실행
 [INFO] 완료: 앱의 시작 과정은 호스트에서 docker logs agent-server 로 확인한다
+
+$ ps -eo user:12,pid,args | grep -v "ps -eo"
 USER             PID COMMAND
 root               1 /sbin/docker-init -- sleep infinity
 root               6 sleep infinity
-root             400 cron
-root             409 sshd: /usr/sbin/sshd [listener] 0 of 10-100 startups
-root             412 runuser -l agent-admin -c          cd "$AGENT_HOME" &&         exec env --default-signal=INT,QUIT AGENT_KEY_PATH="$AGENT_HOME/api_keys" "$AGENT_HOME/agent-app-linux-x86"     
-agent-admin      413 /home/agent-admin/agent-app/agent-app-linux-x86
-agent-admin      415 /home/agent-admin/agent-app/agent-app-linux-x86
-State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess                       
-LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*                                 
-LISTEN 0      128          0.0.0.0:20022      0.0.0.0:*    users:(("sshd",pid=409,fd=3))
-LISTEN 0      4096      127.0.0.11:45815      0.0.0.0:*                                 
-LISTEN 0      128             [::]:20022         [::]:*    users:(("sshd",pid=409,fd=4))
+root               7 bash
+root             403 cron
+root             412 sshd: /usr/sbin/sshd [listener] 0 of 10-100 startups
+root             415 runuser -l agent-admin -c          cd "$AGENT_HOME" &&         exec env --default-signal=INT,QUIT AGENT_KEY_PATH="$AGENT_HOME/api_keys" "$AGENT_HOME/agent-app-linux-x86"
+agent-admin      417 /home/agent-admin/agent-app/agent-app-linux-x86
+agent-admin      419 /home/agent-admin/agent-app/agent-app-linux-x86
+
+$ ss -tuln
+Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:PortProcess
+udp   UNCONN 0      0         127.0.0.11:41924      0.0.0.0:*
+tcp   LISTEN 0      4096      127.0.0.11:39445      0.0.0.0:*
+tcp   LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*
+tcp   LISTEN 0      128          0.0.0.0:20022      0.0.0.0:*
+tcp   LISTEN 0      128             [::]:20022         [::]:*
+
+$ ufw status | head -n 1
 Status: active
-Checking process 'agent-app-linux-x86'... [OK] (PID: 415)
+
+$ su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo exit=$?' | grep -E 'Checking|exit='
+Checking process 'agent-app-linux-x86'... [OK] (PID: 419)
 Checking port 15034... [OK]
 Checking firewall... [OK] (active)
 exit=0
+
+$ docker logs agent-server 2>&1 | grep -E '^\[./5\]|READY' | tail -n 6
 [1/5] Checking User Account               [OK]
 [2/5] Verifying Environment Variables     [OK]
 [3/5] Checking Required Files             [OK]
 [4/5] Checking Port Availability          [OK]
 [5/5] Verifying Log Permission            [OK]
 Agent READY
+
+[PASS] cron, sshd 는 1개, 앱은 부모와 자식 1쌍
+[PASS] 방화벽 복구
+[PASS] 관제 정상
+[PASS] 앱 부팅 정상
+
+# 시험을 마친 시각
+
+$ date '+%F %T %Z'
+2026-12-15 12:51:26 KST

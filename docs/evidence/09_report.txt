@@ -1,26 +1,41 @@
-# (1) 실제 로그
+# report.sh(보너스 1) 확인 (2026-12-15)
+# docker-compose up 으로 새로 만든 컨테이너에 start.sh 로 README 2절의 설정을 모두 적용한 뒤 root 로 실행했다.
+# 관제는 현재의 monitor.sh, 로그 회전은 logrotate 로 구성된 상태다.
 
-$ runuser -u agent-admin -- /home/agent-admin/agent-app/bin/report.sh
+===== (1) 실제 로그 =====
+
+$ su - agent-admin -c '$AGENT_HOME/bin/report.sh'
 ====== STATISTICS REPORT ======
 [CPU]
-Average : 3.5%
-Maximum : 67.6% at 2026-12-12 15:48:02
-Minimum : 0.0% at 2026-12-12 17:49:02
+Average : 2.4%
+Maximum : 3.2% at 2026-12-15 12:36:02
+Minimum : 1.5% at 2026-12-15 12:35:03
 [Memory]
-Average : 5.2%
-Maximum : 17.6% at 2026-12-12 15:48:06
-Minimum : 3.2% at 2026-12-12 18:05:02
+Average : 4.5%
+Maximum : 5.0% at 2026-12-15 12:36:02
+Minimum : 4.0% at 2026-12-15 12:35:03
 [Disk]
 Average : 1.0%
-Maximum : 1.0% at 2026-12-12 15:46:02
-Minimum : 1.0% at 2026-12-12 15:46:02
+Maximum : 1.0% at 2026-12-15 12:35:03
+Minimum : 1.0% at 2026-12-15 12:35:03
 [Samples]
-Data Points: 278 samples
-Period     : 2026-12-12 15:46:02 ~ 2026-12-12 20:06:02
+Data Points: 2 samples
+Period     : 2026-12-15 12:35:03 ~ 2026-12-15 12:36:02
 
-# (2) 손계산 가능한 예시 로그(평균 CPU 18.1, MEM 6.0)
+[PASS] CPU, MEM, DISK 의 평균/최대/최소와 샘플 수 출력
 
-$ runuser -u agent-admin -- /home/agent-admin/agent-app/bin/report.sh -f /tmp/sample.log
+===== (2) 손으로 계산할 수 있는 예시 로그 =====
+
+# 평균 CPU (10.2+18.7+25.3)/3 = 18.1, MEM (3.2+5.0+9.8)/3 = 6.0. 마지막 줄은 일부러 형식을 깨뜨렸다.
+
+$ cat > /tmp/sample.log <<'EOF'
+[2026-02-25 13:58:01] PID:100 CPU:10.2% MEM:3.2% DISK_USED:23%
+[2026-02-25 13:59:01] PID:100 CPU:18.7% MEM:5.0% DISK_USED:23%
+[2026-02-25 14:00:01] PID:100 CPU:25.3% MEM:9.8% DISK_USED:23%
+broken line
+EOF
+
+$ su - agent-admin -c '$AGENT_HOME/bin/report.sh -f /tmp/sample.log'
 [WARNING] skipped 1 malformed line(s)
 ====== STATISTICS REPORT ======
 [CPU]
@@ -39,9 +54,12 @@ Minimum : 23.0% at 2026-02-25 13:58:01
 Data Points: 3 samples
 Period     : 2026-02-25 13:58:01 ~ 2026-02-25 14:00:01
 
-# (3) 구간 지정
+[PASS] 평균 계산 일치
+[PASS] 형식이 깨진 줄은 건너뜀
 
-$ runuser -u agent-admin -- /home/agent-admin/agent-app/bin/report.sh -f /tmp/sample.log -s '2026-02-25 13:59' -e '2026-02-25 13:59:30'
+===== (3) 구간 지정 =====
+
+$ su - agent-admin -c '$AGENT_HOME/bin/report.sh -f /tmp/sample.log -s "2026-02-25 13:59" -e "2026-02-25 13:59:30"'
 [WARNING] skipped 1 malformed line(s)
 ====== STATISTICS REPORT ======
 [CPU]
@@ -60,9 +78,12 @@ Minimum : 23.0% at 2026-02-25 13:59:01
 Data Points: 1 samples
 Period     : 2026-02-25 13:59:01 ~ 2026-02-25 13:59:01
 
-$ runuser -u agent-admin -- /home/agent-admin/agent-app/bin/report.sh -f /tmp/sample.log -s 2026-13-01; echo exit=$?
+[PASS] 구간 샘플 1개
+
+$ su - agent-admin -c '$AGENT_HOME/bin/report.sh -f /tmp/sample.log -s 2026-13-01; echo exit=$?'
 [ERROR] 잘못된 시작 시각: 2026-13-01
 exit=1
 
-[PASS] 평균 계산 일치
-[PASS] 구간 샘플 1개
+[PASS] 잘못된 시각은 오류로 처리
+
+$ rm /tmp/sample.log
