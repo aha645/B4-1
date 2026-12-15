@@ -1,0 +1,90 @@
+# README 의 직접 시험 명령 실행 기록 (2026-12-15)
+# docker-compose up 으로 새로 만든 컨테이너에 start.sh 로 설정을 적용하고, README 에 적힌 명령을 그대로 root 로 실행했다.
+
+===== (1) 실제 부하로 CPU, MEM 경고 확인 (README 2.8) =====
+
+시작 2026-12-15 13:53:10 KST
+
+$ for i in 1 2 3; do yes > /dev/null & done
+
+$ (head -c 2G /dev/zero; sleep 20) | tail -c 2G > /dev/null &
+
+$ sleep 8
+
+$ ps -eo pid,rss,args | grep -E '[y]es$|[t]ail -c'
+    366  1496 yes
+    367  1560 yes
+    368  1512 yes
+    371 2107396 tail -c 2G
+
+$ su - agent-admin -c 'AGENT_LOG_DIR=/tmp $AGENT_HOME/bin/monitor.sh | grep -E "Usage|WARNING|appended"'
+CPU Usage : 51.0%
+MEM Usage : 17.5%
+[WARNING] CPU threshold exceeded (51.0% > 20%)
+[WARNING] MEM threshold exceeded (17.5% > 10%)
+[INFO] Log appended: /tmp/monitor.log
+
+$ pkill -x yes
+
+$ rm /tmp/monitor.log
+
+종료 2026-12-15 13:53:21 KST
+
+===== (2) 실제 로그 폴더에서 10MB 회전 (README 2.9) =====
+
+시작 2026-12-15 13:53:21 KST
+
+$ cd /var/log/agent-app
+
+$ cp -p monitor.log /tmp/monitor.bak
+
+$ yes '[2026-01-01 00:00:00] PID:999 CPU:1.0% MEM:4.0% DISK_USED:1%' | head -n 171900 >> monitor.log
+
+$ ls -l monitor.*
+-rw-rw----+ 1 agent-admin agent-core 10486022 Dec 15 13:53 monitor.log
+
+$ /usr/sbin/logrotate /etc/logrotate.d/agent-app
+
+$ ls -l monitor.*
+-rw-rw----+ 1 agent-admin agent-core 10486022 Dec 15 13:53 monitor.20261215-135321.log
+-rw-rw----+ 1 agent-admin agent-core        0 Dec 15 13:53 monitor.log
+
+$ su - agent-admin -c '$AGENT_HOME/bin/monitor.sh > /dev/null'
+
+$ cat monitor.log
+[2026-12-15 13:53:22] PID:288 CPU:3.4% MEM:17.3% DISK_USED:1%
+
+$ rm monitor.$(date +%Y%m%d)-*.log
+
+$ cat /tmp/monitor.bak > monitor.log
+
+$ rm /tmp/monitor.bak
+
+$ cd
+
+종료 2026-12-15 13:53:22 KST
+
+===== (3) 실제 로그 폴더에서 7일 지난 로그 처리 (README 3.2) =====
+
+시작 2026-12-15 13:53:23 KST
+
+$ su - agent-admin -c '
+echo "old log" > /var/log/agent-app/old8d.log
+touch -d "8 days ago" /var/log/agent-app/old8d.log
+ls -l --time-style=long-iso /var/log/agent-app/old8d.log
+$AGENT_HOME/bin/log_retention.sh; echo exit=$?
+ls /var/log/agent-app
+ls /var/log/monitor/agent-app/archive
+zcat /var/log/monitor/agent-app/archive/old8d.log.*.gz
+rm /var/log/monitor/agent-app/archive/old8d.log.*.gz'
+-rw-rw----+ 1 agent-admin agent-core 8 2026-12-07 13:53 /var/log/agent-app/old8d.log
+[INFO] 압축/이동: /var/log/agent-app/old8d.log -> /var/log/monitor/agent-app/archive/old8d.log.20261215-135323.gz
+[INFO] 완료: 압축 1 건, 삭제 0 건
+exit=0
+agent_app.log
+monitor.log
+monitor_error.log
+old8d.log.20261215-135323.gz
+old log
+
+종료 2026-12-15 13:53:23 KST

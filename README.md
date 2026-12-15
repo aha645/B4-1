@@ -2411,12 +2411,115 @@ su - agent-admin -c 'CPU_LIMIT=0 MEM_LIMIT=0 DISK_LIMIT=0 $AGENT_HOME/bin/monito
 exit=0
 ```
 
-기본 기준값에서도 확인했다. 다음은 실제 부하(`yes` 3개와 메모리 2GB 점유)를 준 결과다. 디스크는 실제로 80%까지 채우지 않고 위의 방법으로만 확인했다.
+**실제 부하로 확인** – 기준(CPU 20%, MEM 10%)을 바꾸지 않고, CPU와 메모리를 실제로 많이 쓰게 한 뒤 점검한다. Docker에 여유 메모리가 2GB 이상 있어야 한다.
+
+```bash
+for i in 1 2 3; do yes > /dev/null & done
+(head -c 2G /dev/zero; sleep 20) | tail -c 2G > /dev/null &
+sleep 8
+ps -eo pid,rss,args | grep -E '[y]es$|[t]ail -c'
+su - agent-admin -c 'AGENT_LOG_DIR=/tmp $AGENT_HOME/bin/monitor.sh | grep -E "Usage|WARNING|appended"'
+pkill -x yes
+rm /tmp/monitor.log
+```
+
+<details>
+<summary><b>부하 주기 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`for i in 1 2 3; do yes > /dev/null & done`**
+
+1. 구성 요소별 상세 분석
+   - `for i in 1 2 3; do ... done`: `do`와 `done` 사이의 명령을 3번 반복한다
+   - `yes` (예): 글자 `y`를 끝없이 출력하는 명령이다. 쉬지 않으므로 하나가 CPU 코어 하나를 거의 다 쓴다
+   - `> /dev/null`: 출력을 버린다. 화면과 디스크는 쓰지 않고 CPU만 쓰게 된다
+   - `&`: 백그라운드로 실행해 끝나기를 기다리지 않는다
+2. 전체 동작
+   - CPU 코어 3개를 바쁘게 만든다. CPU 사용률은 모든 코어의 평균이므로, 코어가 15개 이상이면 20%를 넘지 않을 수 있다. 이때는 반복 횟수를 늘린다.
+
+**`(head -c 2G /dev/zero; sleep 20) | tail -c 2G > /dev/null &`**
+
+1. 구성 요소별 상세 분석
+   - `( ... ; ... )`: 두 명령을 묶어 출력을 하나로 잇는다
+   - `head` (머리): 앞부분만 출력한다
+   - `-c 2G` (--bytes): 줄이 아니라 크기로 정한다. 2GB다
+   - `/dev/zero`: 읽으면 0이 끝없이 나오는 특수 파일이다
+   - `sleep 20`: 20초 동안 기다린다. 그동안 `tail`의 입력이 끝나지 않는다
+   - `|` (Pipe): 앞의 출력을 `tail`의 입력으로 넘긴다
+   - `tail -c 2G` (꼬리): 마지막 2GB를 출력한다
+   - `> /dev/null &`: 출력을 버리고 백그라운드로 실행한다
+2. 전체 동작
+   - `tail`은 입력이 끝나야 어디가 마지막 2GB인지 알 수 있어, 그때까지 2GB를 **메모리에 담고 기다린다.** 20초쯤 뒤 입력이 끝나면 저절로 종료되고 메모리도 돌아온다.
+
+</details>
+
+<details>
+<summary><b>점검과 정리 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`sleep 8`**
+
+1. 구성 요소별 상세 분석
+   - `sleep` (잠자다): 정한 시간 동안 기다린다
+   - `8`: 8초다
+2. 전체 동작
+   - `tail`이 2GB를 모두 담을 때까지 기다린다.
+
+**`ps -eo pid,rss,args | grep -E '[y]es$|[t]ail -c'`**
+
+1. 구성 요소별 상세 분석
+   - `ps` (Process Status): 실행 중인 프로세스를 보여 준다
+   - `-e` (Every): 모든 프로세스를 본다
+   - `-o pid,rss,args` (Output): 번호, 사용 중인 메모리(kB), 실행한 명령만 출력한다
+   - `grep -E` (Extended): 확장 정규식으로 줄을 고른다. `|`는 "또는"이다
+   - `[y]es$`: `yes`로 끝나는 줄이다. 한 글자를 대괄호로 감싸면 `grep` 자신은 결과에 나오지 않는다
+   - `[t]ail -c`: `tail -c`가 들어 있는 줄이다
+2. 전체 동작
+   - 부하를 주는 프로세스가 떠 있고 `tail`이 약 2GB를 쓰는지 확인한다.
+
+**`su - agent-admin -c 'AGENT_LOG_DIR=/tmp $AGENT_HOME/bin/monitor.sh | grep -E "Usage|WARNING|appended"'`**
+
+1. 구성 요소별 상세 분석
+   - `su - agent-admin -c` (Substitute User): `agent-admin`으로 로그인한 환경에서 뒤의 명령을 실행한다
+   - `AGENT_LOG_DIR=/tmp`: 이번 실행에서만 기록할 폴더를 바꾼다. 부하 시험의 수치가 실제 `monitor.log`와 3.1의 통계에 섞이지 않게 한다
+   - `$AGENT_HOME/bin/monitor.sh`: 앱과 서버의 상태를 점검하는 관제 스크립트다
+   - `grep -E "Usage|WARNING|appended"`: 사용률, 경고, 기록한 파일을 보여 주는 줄만 남긴다
+2. 전체 동작
+   - 부하가 걸린 상태에서 점검한다. CPU와 MEM 경고가 나와야 한다. 마지막 줄까지 나오면 경고 뒤에도 멈추지 않고 기록한 것이다.
+
+**`pkill -x yes`**
+
+1. 구성 요소별 상세 분석
+   - `pkill` (Process Kill): 이름으로 찾아 종료 신호를 보낸다
+   - `-x` (--exact): 이름이 정확히 같은 것만 대상으로 한다
+   - `yes`: 종료할 프로그램의 이름이다
+2. 전체 동작
+   - CPU 부하를 멈춘다. **`yes`는 저절로 끝나지 않으므로 반드시 실행한다.**
+
+**`rm /tmp/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `rm` (Remove): 파일을 지운다
+   - `/tmp/monitor.log`: 지울 시험용 로그다
+2. 전체 동작
+   - 시험에서 만든 로그를 지운다.
+
+</details>
 
 ```text
-[WARNING] CPU threshold exceeded (50.9% > 20%)
-[WARNING] MEM threshold exceeded (17.4% > 10%)
+$ ps -eo pid,rss,args | grep -E '[y]es$|[t]ail -c'
+    366  1496 yes
+    367  1560 yes
+    368  1512 yes
+    371 2107396 tail -c 2G
+
+$ su - agent-admin -c 'AGENT_LOG_DIR=/tmp $AGENT_HOME/bin/monitor.sh | grep -E "Usage|WARNING|appended"'
+CPU Usage : 51.0%
+MEM Usage : 17.5%
+[WARNING] CPU threshold exceeded (51.0% > 20%)
+[WARNING] MEM threshold exceeded (17.5% > 10%)
+[INFO] Log appended: /tmp/monitor.log
 ```
+
+`ps` 결과의 두 번째 칸이 사용 중인 메모리(kB)다. `tail`이 약 2GB를 쓰고 있다. 직접 입력하면 `[1] 366`처럼 백그라운드 작업의 번호를 알리는 줄도 함께 나온다. 디스크는 실제로 80%까지 채우면 컴퓨터에 부담이 크므로, 위의 방법으로 기준을 낮춰서만 확인했다. 증거: [16_hands_on.txt](docs/evidence/16_hands_on.txt)
 
 </details>
 
@@ -2429,6 +2532,7 @@ exit=0
 ufw disable
 su - agent-admin -c '$AGENT_HOME/bin/monitor.sh > /tmp/fw.txt; echo exit=$?; grep firewall /tmp/fw.txt'
 ufw --force enable
+ufw status | head -n 1
 ```
 
 <details>
@@ -2470,11 +2574,26 @@ ufw --force enable
 2. 전체 동작
    - 방화벽을 다시 켠다. 규칙이 남아 있어 다시 등록할 필요가 없다.
 
+**`ufw status | head -n 1`**
+
+1. 구성 요소별 상세 분석
+   - `ufw` (Uncomplicated Firewall): "복잡하지 않은 방화벽"이라는 뜻의 방화벽 설정 도구다
+   - `status`: 현재 상태와 규칙을 보여 준다
+   - `|` (Pipe): 앞 명령의 출력을 뒤 명령의 입력으로 넘긴다
+   - `head` (머리): 앞부분만 출력한다
+   - `-n 1` (--lines): 첫 번째 줄만 보여 준다
+2. 전체 동작
+   - 방화벽이 다시 켜졌는지 확인한다. `Status: active`가 나와야 한다. `Status: inactive`가 나오면 `ufw --force enable`을 다시 실행한다.
+
 </details>
 
 ```text
+$ su - agent-admin -c '$AGENT_HOME/bin/monitor.sh > /tmp/fw.txt; echo exit=$?; grep firewall /tmp/fw.txt'
 exit=0
 Checking firewall... [WARNING] firewall is not active
+
+$ ufw status | head -n 1
+Status: active
 ```
 
 </details>
@@ -3003,6 +3122,156 @@ $ ls -l /var/log/agent-app/monitor*.log          (12:36, 회전 후)
 
 </details>
 
+<details>
+<summary><b>📂 확인 4: 실제 로그 폴더에서 10MB가 넘으면 새 파일을 만드는지 직접 시험</b></summary>
+
+실제 `monitor.log`를 10MB 이상으로 채워 회전시키고, 새 `monitor.log`에 기록이 이어지는지 본다. **실제 로그를 쓰므로 3절까지 마친 뒤에 실행한다.** 원래 내용은 먼저 복사해 두고 마지막에 되돌린다.
+
+```bash
+cd /var/log/agent-app
+cp -p monitor.log /tmp/monitor.bak
+yes '[2026-01-01 00:00:00] PID:999 CPU:1.0% MEM:4.0% DISK_USED:1%' | head -n 171900 >> monitor.log
+ls -l monitor.*
+/usr/sbin/logrotate /etc/logrotate.d/agent-app
+ls -l monitor.*
+su - agent-admin -c '$AGENT_HOME/bin/monitor.sh > /dev/null'
+cat monitor.log
+rm monitor.$(date +%Y%m%d)-*.log
+cat /tmp/monitor.bak > monitor.log
+rm /tmp/monitor.bak
+cd
+```
+
+<details>
+<summary><b>10MB 채우기 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`cd /var/log/agent-app`**
+
+1. 구성 요소별 상세 분석
+   - `cd` (Change Directory): 작업할 폴더를 바꾼다
+   - `/var/log/agent-app`: 로그 폴더다
+2. 전체 동작
+   - 로그 폴더로 이동해 뒤의 명령에서 파일 이름만 쓸 수 있게 한다.
+
+**`cp -p monitor.log /tmp/monitor.bak`**
+
+1. 구성 요소별 상세 분석
+   - `cp` (Copy): 파일을 복사한다
+   - `-p` (--preserve): 권한과 수정 시각도 그대로 복사한다
+   - `monitor.log`: 복사할 원본이다
+   - `/tmp/monitor.bak` (Backup): 복사본을 둘 곳이다
+2. 전체 동작
+   - 지금까지의 실제 기록을 따로 보관한다.
+
+**`yes '[2026-01-01 ...] ...' | head -n 171900 >> monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `yes '글자'`: 주어진 글자를 한 줄씩 끝없이 출력한다. 여기서는 로그와 같은 형식의 한 줄이다
+   - `|` (Pipe): 앞의 출력을 `head`의 입력으로 넘긴다
+   - `head -n 171900` (--lines): 앞의 171900줄만 남긴다. 한 줄이 61바이트이므로 약 10.5MB(10485900바이트)다
+   - `>> monitor.log`: 파일 끝에 덧붙인다. 원래 있던 기록은 지우지 않는다
+2. 전체 동작
+   - `monitor.log`를 회전 기준인 10485760바이트보다 크게 만든다.
+
+</details>
+
+<details>
+<summary><b>회전과 새 기록 확인 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`ls -l monitor.*`**
+
+1. 구성 요소별 상세 분석
+   - `ls` (List): 파일 목록을 보여 준다
+   - `-l` (Long): 권한, 소유자, 크기, 시각까지 자세히 보여 준다
+   - `monitor.*`: `monitor.`으로 시작하는 파일이다. 현재 로그와 회전된 로그가 모두 해당한다
+2. 전체 동작
+   - 회전 전과 후에 한 번씩 실행해 파일이 나뉘었는지 비교한다.
+
+**`/usr/sbin/logrotate /etc/logrotate.d/agent-app`**
+
+1. 구성 요소별 상세 분석
+   - `/usr/sbin/logrotate` (Log Rotate): 로그를 회전하는 도구다
+   - `/etc/logrotate.d/agent-app`: 2.9에서 설치한 설정 파일이다
+2. 전체 동작
+   - cron이 5분마다 실행하는 것과 같은 명령이다. 10MB를 넘었으므로 이름을 바꾸고 빈 `monitor.log`를 만든다. **자동으로 되는지 보려면 이 명령을 빼고** 5분마다 돌아오는 시각(0분, 5분, 10분 …)까지 기다린다.
+
+**`su - agent-admin -c '$AGENT_HOME/bin/monitor.sh > /dev/null'`**
+
+1. 구성 요소별 상세 분석
+   - `su - agent-admin -c` (Substitute User): `agent-admin`으로 로그인한 환경에서 뒤의 명령을 실행한다
+   - `$AGENT_HOME/bin/monitor.sh`: 로그에 한 줄을 추가하는 관제 스크립트다
+   - `> /dev/null`: 화면 출력을 버린다
+2. 전체 동작
+   - 다음 기록을 바로 만든다. cron이 켜져 있으면 기다려도 1분 안에 기록된다.
+
+**`cat monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `cat` (Concatenate): 파일의 내용을 그대로 출력한다
+   - `monitor.log`: 회전 뒤에 새로 만들어진 파일이다
+2. 전체 동작
+   - 새 파일에 방금 기록한 줄만 있는지 확인한다.
+
+</details>
+
+<details>
+<summary><b>원래대로 되돌리기 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`rm monitor.$(date +%Y%m%d)-*.log`**
+
+1. 구성 요소별 상세 분석
+   - `rm` (Remove): 파일을 지운다
+   - `$(date +%Y%m%d)`: 오늘 날짜로 바뀐다. 예를 들면 `20261215`다
+   - `-*.log`: 뒤의 시각은 무엇이든 해당한다
+2. 전체 동작
+   - 시험에서 만든 회전 파일을 지운다. 오늘 회전된 파일을 모두 지우므로, 시험 전에 오늘 회전된 로그가 있었다면 파일 이름을 직접 적어 지운다.
+
+**`cat /tmp/monitor.bak > monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `cat` (Concatenate): 파일의 내용을 그대로 출력한다
+   - `/tmp/monitor.bak`: 보관해 둔 원래 기록이다
+   - `> monitor.log`: 내용을 이것으로 바꾼다. 파일 자체는 그대로이므로 소유자와 권한이 유지된다
+2. 전체 동작
+   - 로그를 시험 전의 내용으로 되돌린다. 시험하는 동안 기록된 줄은 없어진다.
+
+**`rm /tmp/monitor.bak`**
+
+1. 구성 요소별 상세 분석
+   - `rm` (Remove): 파일을 지운다
+   - `/tmp/monitor.bak`: 지울 복사본이다
+2. 전체 동작
+   - 다 쓴 복사본을 지운다.
+
+**`cd`**
+
+1. 구성 요소별 상세 분석
+   - `cd` (Change Directory): 폴더를 적지 않으면 그 계정의 홈 폴더로 이동한다
+2. 전체 동작
+   - 로그 폴더에서 나온다.
+
+</details>
+
+```text
+$ ls -l monitor.*
+-rw-rw----+ 1 agent-admin agent-core 10486022 Dec 15 13:53 monitor.log
+
+$ /usr/sbin/logrotate /etc/logrotate.d/agent-app
+
+$ ls -l monitor.*
+-rw-rw----+ 1 agent-admin agent-core 10486022 Dec 15 13:53 monitor.20261215-135321.log
+-rw-rw----+ 1 agent-admin agent-core        0 Dec 15 13:53 monitor.log
+
+$ su - agent-admin -c '$AGENT_HOME/bin/monitor.sh > /dev/null'
+
+$ cat monitor.log
+[2026-12-15 13:53:22] PID:288 CPU:3.4% MEM:17.3% DISK_USED:1%
+```
+
+10MB를 넘은 파일은 날짜가 붙은 이름으로 바뀌었고, 새 `monitor.log`에는 회전 뒤의 기록만 있다. 증거: [16_hands_on.txt](docs/evidence/16_hands_on.txt)
+
+</details>
+
 **판정: 정상.** 로그 형식이 요구사항과 같다. 10MB(10485760바이트)에서 회전하고, 13번 회전한 뒤에도 파일은 10개다. 회전은 cron이 자동으로 실행한다. 증거: [08_rotation.txt](docs/evidence/08_rotation.txt)
 
 <details>
@@ -3410,7 +3679,7 @@ install -d -o agent-admin -g agent-core -m 2770 /var/log/monitor/agent-app/archi
 </details>
 
 <details>
-<summary><b>📂 확인 방법과 결과</b></summary>
+<summary><b>📂 확인 1: 7일·30일 경계와 예외 처리 (시험 폴더 사용)</b></summary>
 
 **확인 명령** – 수정 날짜를 과거로 바꾼 파일을 `/tmp/ret`에 만들어 시험한다.
 
@@ -3583,6 +3852,136 @@ exit=1
 
 </details>
 
+<details>
+<summary><b>📂 확인 2: 실제 로그 폴더에서 7일 지난 로그를 처리하는지 직접 시험</b></summary>
+
+실제로 7일을 기다리지 않고, 로그 폴더에 시험 파일을 만들어 수정 날짜를 8일 전으로 바꾼다. cron이 실행하는 것과 같이 변수를 바꾸지 않고 실행한다.
+
+```bash
+su - agent-admin -c '
+echo "old log" > /var/log/agent-app/old8d.log
+touch -d "8 days ago" /var/log/agent-app/old8d.log
+ls -l --time-style=long-iso /var/log/agent-app/old8d.log
+$AGENT_HOME/bin/log_retention.sh; echo exit=$?
+ls /var/log/agent-app
+ls /var/log/monitor/agent-app/archive
+zcat /var/log/monitor/agent-app/archive/old8d.log.*.gz
+rm /var/log/monitor/agent-app/archive/old8d.log.*.gz'
+```
+
+<details>
+<summary><b>8일 된 로그 만들기 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`su - agent-admin -c '...'`**
+
+1. 구성 요소별 상세 분석
+   - `su` (Substitute User): 다른 계정으로 바꾼다
+   - `-` (--login): 그 계정으로 새로 로그인한 것처럼 환경을 준비한다
+   - `agent-admin`: cron이 `log_retention.sh`를 실행하는 계정이다
+   - `-c '...'` (--command): 작은따옴표 안의 여러 줄을 차례로 실행한다
+2. 전체 동작
+   - 자동 실행과 같은 계정으로 시험한다. root로 실행하면 앱이 열고 있는 로그를 가려내지 못할 수 있다.
+
+**`echo "old log" > /var/log/agent-app/old8d.log`**
+
+1. 구성 요소별 상세 분석
+   - `echo`: 뒤의 글자를 출력한다
+   - `>`: 출력을 화면 대신 파일에 저장한다
+   - `/var/log/agent-app/old8d.log`: 만들 시험용 로그다. 이름이 `.log`로 끝나야 처리 대상이 된다
+2. 전체 동작
+   - 압축한 뒤 내용이 그대로인지 확인할 수 있도록 한 줄을 적어 둔다.
+
+**`touch -d "8 days ago" /var/log/agent-app/old8d.log`**
+
+1. 구성 요소별 상세 분석
+   - `touch`: 파일의 수정 시각을 바꾼다
+   - `-d "8 days ago"` (--date): 8일 전으로 정한다
+   - `/var/log/agent-app/old8d.log`: 시각을 바꿀 파일이다
+2. 전체 동작
+   - 8일 동안 수정되지 않은 로그처럼 만든다. `"6 days ago"`로 바꿔 실행하면 압축되지 않는 것도 확인할 수 있다.
+
+**`ls -l --time-style=long-iso /var/log/agent-app/old8d.log`**
+
+1. 구성 요소별 상세 분석
+   - `ls` (List), `-l` (Long): 파일의 정보를 자세히 보여 준다
+   - `--time-style=long-iso`: 시각을 `연-월-일 시:분`으로 보여 준다
+   - `/var/log/agent-app/old8d.log`: 볼 파일이다
+2. 전체 동작
+   - 수정 날짜가 8일 전으로 바뀌었는지 확인한다.
+
+</details>
+
+<details>
+<summary><b>처리 결과 확인과 정리 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`$AGENT_HOME/bin/log_retention.sh; echo exit=$?`**
+
+1. 구성 요소별 상세 분석
+   - `$AGENT_HOME/bin/log_retention.sh`: 오래된 로그를 압축하고 지우는 스크립트다
+   - `;`: 앞 명령의 성공과 관계없이 다음 명령을 실행한다
+   - `echo exit=$?`: 바로 앞 명령의 종료 코드를 출력한다. 0은 성공이다
+2. 전체 동작
+   - cron이 매일 03:10에 하는 일을 지금 한 번 실행한다.
+
+**`ls /var/log/agent-app`**
+
+1. 구성 요소별 상세 분석
+   - `ls` (List): 파일 목록을 보여 준다
+   - `/var/log/agent-app`: 로그 폴더다
+2. 전체 동작
+   - `old8d.log`가 없어지고 지금 쓰는 로그는 남아 있는지 확인한다.
+
+**`ls /var/log/monitor/agent-app/archive`**
+
+1. 구성 요소별 상세 분석
+   - `ls` (List): 파일 목록을 보여 준다
+   - `/var/log/monitor/agent-app/archive`: 압축한 로그를 보관하는 폴더다
+2. 전체 동작
+   - 보관한 시각과 `.gz`가 붙은 파일이 생겼는지 확인한다.
+
+**`zcat /var/log/monitor/agent-app/archive/old8d.log.*.gz`**
+
+1. 구성 요소별 상세 분석
+   - `zcat` (gZip + cat): 압축 파일을 풀지 않고 내용만 출력한다
+   - `old8d.log.*.gz`: `*`는 보관한 시각에 해당한다
+2. 전체 동작
+   - 처음에 적은 `old log`가 나오면 내용이 그대로 보관된 것이다.
+
+**`rm /var/log/monitor/agent-app/archive/old8d.log.*.gz`**
+
+1. 구성 요소별 상세 분석
+   - `rm` (Remove): 파일을 지운다
+   - `old8d.log.*.gz`: 시험에서 만든 보관 파일이다
+2. 전체 동작
+   - 시험 파일을 정리한다.
+
+</details>
+
+```text
+$ ls -l --time-style=long-iso /var/log/agent-app/old8d.log
+-rw-rw----+ 1 agent-admin agent-core 8 2026-12-07 13:53 /var/log/agent-app/old8d.log
+
+$ $AGENT_HOME/bin/log_retention.sh; echo exit=$?
+[INFO] 압축/이동: /var/log/agent-app/old8d.log -> /var/log/monitor/agent-app/archive/old8d.log.20261215-135323.gz
+[INFO] 완료: 압축 1 건, 삭제 0 건
+exit=0
+
+$ ls /var/log/agent-app
+agent_app.log
+monitor.log
+monitor_error.log
+
+$ ls /var/log/monitor/agent-app/archive
+old8d.log.20261215-135323.gz
+
+$ zcat /var/log/monitor/agent-app/archive/old8d.log.*.gz
+old log
+```
+
+8일 된 로그만 압축되어 보관 폴더로 옮겨졌고, 지금 쓰는 로그는 그대로 남았다. 증거: [16_hands_on.txt](docs/evidence/16_hands_on.txt)
+
+</details>
+
 **판정: 정상.** 8일 된 로그는 압축되고 6일 된 로그는 남았다. 31일 된 보관 파일은 삭제되고 29일 된 파일은 남았다. 대상이 없으면 정상 종료하고, 폴더가 없거나 권한이 부족하면 경고 후 `exit=1`로 끝난다. 증거: [10_retention.txt](docs/evidence/10_retention.txt)
 
 <details>
@@ -3666,6 +4065,7 @@ logrotate에도 압축(`compress`), 이동(`olddir`), 기간 삭제(`maxage`) �
 - **[13_manual_steps.txt](docs/evidence/13_manual_steps.txt):** `start.sh`를 쓰지 않고, 설정 전 상태의 컨테이너에서 2절과 3절의 명령을 차례로 실행한 기록
 - **[14_review.txt](docs/evidence/14_review.txt):** 명령 비교, 리슨 실패, nginx 전환, 로그 급증 대응을 확인한 기록
 - **[15_checks.txt](docs/evidence/15_checks.txt):** SSH, 부트 성공과 실패, 관제 사례, 권한, cron, 자동 회전을 시험 방법과 함께 정리한 기록
+- **[16_hands_on.txt](docs/evidence/16_hands_on.txt):** 이 문서의 부하 시험(2.8), 실제 로그 폴더의 10MB 회전(2.9)과 7일 지난 로그 처리(3.2) 명령을 그대로 실행한 기록
 
 </details>
 
