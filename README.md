@@ -1599,6 +1599,17 @@ getfacl -p $AGENT_HOME/api_keys
 | `---` | 그 외 사용자: 아무것도 할 수 없다 |
 | `+` | ACL이 더 설정되어 있다 |
 
+**`s`(setgid, Set Group ID)의 뜻:** 그룹 칸의 `x` 자리에 `s`가 있으면 setgid가 켜진 것이다. 폴더에 setgid가 있으면 그 안에 새로 만드는 파일의 그룹이 **만든 사람의 기본 그룹이 아니라 폴더의 그룹**으로 정해진다. 설정 명령 `install -d -o agent-admin -g agent-core -m 2770 $AGENT_HOME/api_keys`의 `-m 2770`에서 맨 앞 `2`가 setgid이고, 뒤의 `770`이 `rwxrwx---`이다.
+
+| 폴더(그룹 `agent-core`)의 setgid | `agent-dev`가 파일을 만들면 파일의 그룹은 | 결과 |
+|---|---|---|
+| 없음 | `agent-dev` (자기 기본 그룹) | 같은 팀의 `agent-admin`이 그룹 권한으로 고칠 수 없다 |
+| 있음 (`s`) | `agent-core` (폴더의 그룹) | 누가 만들었든 `agent-core` 그룹이면 고칠 수 있다 |
+
+소문자 `s`는 setgid와 그룹의 들어가기 권한(`x`)이 함께 켜진 상태로 정상이다. 대문자 `S`는 setgid는 켜졌지만 `x`가 없는 상태다. 그룹이 폴더 안으로 들어갈 수 없으므로 대개 설정 실수다.
+
+**`+`(ACL, Access Control List)의 뜻:** 기본 권한(소유자, 그룹 하나, 그 외) 말고 **추가 권한 규칙**이 붙어 있다는 표시다. 이 폴더에서는 `setfacl`로 넣은 `group:agent-core:rwx`와 `default:` 규칙이다. `ls -l`은 `+`만 붙일 뿐 규칙의 내용은 보여 주지 않으므로 위의 `getfacl`로 확인한다. `+`가 있으면 `ls -l`의 그룹 칸(`rws`)은 그룹의 실제 권한이 아니라 **mask**(그룹과 ACL 항목이 받을 수 있는 권한의 최대치)를 보여 준다. 그래서 정확한 권한은 항상 `getfacl`로 본다.
+
 **`getfacl` 결과 읽는 법:** `default:`로 시작하지 않는 줄은 **이 폴더**의 권한이고, `default:` 줄은 **앞으로 안에 만들 파일**이 물려받을 권한이다. `mask`는 그룹과 ACL에 줄 수 있는 권한의 최대치이고, `flags: -s-`는 setgid가 켜져 있다는 뜻이다.
 
 </details>
