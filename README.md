@@ -1235,6 +1235,8 @@ agent-core:x:1001:agent-admin,agent-dev
 
 **판정: 정상.** `agent-common`에는 세 계정이 모두 있고, `agent-core`에는 `agent-test`가 없다. 증거: [03_accounts.txt](docs/evidence/03_accounts.txt)
 
+> **이제 2.1로 돌아가 SSH 로그인 시험을 한다.** `agent-admin` 계정이 생겼으므로 [2.1 SSH 설정](#21-ssh-설정)의 "실제 접속 시험" 명령(`ssh-keygen -q -t ed25519 ...`부터)을 실행한다. `agent-admin`은 접속되고 `root`는 거부되어야 한다. 끝나면 2.4로 넘어간다.
+
 ### 2.4 디렉토리 구조와 접근 권한
 
 **요구사항**
@@ -2134,6 +2136,8 @@ agent-admin      360     358 /home/agent-admin/agent-app/agent-app-linux-x86
 </details>
 
 **판정: 정상.** 5단계가 모두 `[OK]`이고 `Agent READY`가 나왔다. 실행 계정은 `agent-admin`이고 `0.0.0.0:15034`에서 LISTEN 중이다. 증거: [05_app.txt](docs/evidence/05_app.txt)
+
+> **이제 2.2로 돌아가 방화벽 차단 시험을 한다.** 앱이 15034에서 대기 중이므로 [2.2 방화벽 설정](#22-방화벽-설정)의 시험(컨테이너 안에서 `/usr/sbin/sshd -p 8080` 실행 → 호스트의 다른 터미널에서 포트 확인)을 실행한다. `20022 open`, `15034 open`, `8080 blocked`가 나와야 한다. 시험용 서비스를 끄는 `pkill -f 'sshd.*-p 8080'`까지 실행한 뒤 2.7로 넘어간다.
 
 ### 2.7 monitor.sh 설치와 권한
 
