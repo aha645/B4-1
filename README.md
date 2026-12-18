@@ -1618,7 +1618,7 @@ rm $AGENT_HOME/upload_files/a.txt
 2. 전체 동작
    - `agent-dev`가 공유 폴더에 파일을 만들 수 있는지 본다. 성공하면 아무것도 출력되지 않는다.
 
-**`su - agent-test -c "echo world >> ...a.txt && cat ...a.txt"`**
+**`su - agent-test -c "echo world >> $AGENT_HOME/upload_files/a.txt && cat $AGENT_HOME/upload_files/a.txt"`**
 
 1. 구성 요소별 상세 분석
    - `su` (Substitute User): 다른 계정으로 바꾼다
@@ -1628,10 +1628,10 @@ rm $AGENT_HOME/upload_files/a.txt
    - `echo`: 뒤의 글자를 화면에 출력한다
    - `world`: 파일에 추가할 글자다
    - `>>`: 기존 내용을 두고 파일 끝에 추가한다
-   - `...a.txt`: 앞에서 `agent-dev`가 만든 파일이다
+   - `$AGENT_HOME/upload_files/a.txt`: 앞에서 `agent-dev`가 만든 파일이다
    - `&&` (And): 앞 명령이 성공했을 때만 뒤 명령을 실행한다
    - `cat` (Concatenate): 파일이나 입력받은 내용을 그대로 출력한다
-   - `...a.txt`: 출력할 파일이다
+   - `$AGENT_HOME/upload_files/a.txt`: 출력할 파일이다
 2. 전체 동작
    - `agent-test`가 **다른 계정이 만든 파일**을 고칠 수 있는지 본다. `hello`와 `world`가 모두 나오면 성공이다.
 
@@ -1640,7 +1640,7 @@ rm $AGENT_HOME/upload_files/a.txt
 <details>
 <summary><b>보안 폴더 접근 시험 상세 설명</b> (눌러서 펼치기)</summary>
 
-**`su - agent-dev -c "touch .../api_keys/t /var/log/agent-app/t && echo dev-write-OK; rm ..."`**
+**`su - agent-dev -c "touch $AGENT_HOME/api_keys/t /var/log/agent-app/t && echo dev-write-OK; rm $AGENT_HOME/api_keys/t /var/log/agent-app/t"`**
 
 1. 구성 요소별 상세 분석
    - `su` (Substitute User): 다른 계정으로 바꾼다
@@ -1648,13 +1648,13 @@ rm $AGENT_HOME/upload_files/a.txt
    - `agent-dev`: 바꿀 계정이다. `agent-common`과 `agent-core`에 모두 속한다
    - `-c` (--command): 뒤의 명령만 실행하고 돌아온다
    - `touch` (만지다): 파일의 수정 시각을 바꾼다. 파일이 없으면 빈 파일을 만든다
-   - `.../api_keys/t`: 키 폴더에 만들 시험용 파일이다
+   - `$AGENT_HOME/api_keys/t`: 키 폴더에 만들 시험용 파일이다
    - `/var/log/agent-app/t`: 로그 폴더에 만들 시험용 파일이다
    - `&&` (And): 앞 명령이 성공했을 때만 뒤 명령을 실행한다
    - `echo`: 뒤의 글자를 화면에 출력한다
    - `dev-write-OK`: 성공했을 때 출력할 글자다
    - `;`: 앞 명령의 성공과 관계없이 다음 명령을 실행한다
-   - `rm` (Remove): 파일을 지운다
+   - `rm` (Remove): 앞에서 만든 두 시험용 파일을 지운다
 2. 전체 동작
    - `agent-dev`가 키와 로그 폴더에 쓸 수 있는지 보고 흔적을 지운다.
 
@@ -1695,13 +1695,13 @@ rm $AGENT_HOME/upload_files/a.txt
 </details>
 
 ```text
-$ su - agent-dev -c "echo hello > ...a.txt"                   (출력 없음 = 성공)
+$ su - agent-dev -c "echo hello > $AGENT_HOME/upload_files/a.txt"   (출력 없음 = 성공)
 
-$ su - agent-test -c "echo world >> ...a.txt && cat ...a.txt"
+$ su - agent-test -c "echo world >> $AGENT_HOME/upload_files/a.txt && cat $AGENT_HOME/upload_files/a.txt"
 hello
 world
 
-$ su - agent-dev -c "touch .../api_keys/t /var/log/agent-app/t && echo dev-write-OK; ..."
+$ su - agent-dev -c "touch $AGENT_HOME/api_keys/t /var/log/agent-app/t && echo dev-write-OK; rm $AGENT_HOME/api_keys/t /var/log/agent-app/t"
 dev-write-OK
 
 $ su - agent-test -c "ls $AGENT_HOME/api_keys"
@@ -1713,8 +1713,6 @@ ls: cannot open directory '/var/log/agent-app': Permission denied
 $ su - agent-test -c "touch /var/log/agent-app/t"
 touch: cannot touch '/var/log/agent-app/t': Permission denied
 ```
-
-긴 경로와 명령은 `...`으로 줄여 적었다.
 
 세 계정으로 모든 폴더를 확인한 결과를 정책의 이유와 함께 정리하면 다음과 같다([15_checks.txt](docs/evidence/15_checks.txt)).
 
