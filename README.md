@@ -772,6 +772,17 @@ $ $S root@127.0.0.1 id
 root@127.0.0.1: Permission denied (publickey,password).
 ```
 
+**결과가 위와 다르면 어디가 빠졌는지 다음 표로 찾는다.** 모두 컨테이너 안에서 확인한다.
+
+| 나온 결과 | 원인 | 확인 명령 | 해결 |
+|---|---|---|---|
+| 두 계정 모두 `Connection refused` | sshd가 실행되고 있지 않다. 컨테이너를 재시작하면 sshd가 사라진다 | `ss -tlnp \| grep 20022` (아무것도 안 나옴) | `/usr/sbin/sshd`를 실행하거나, 호스트에서 `docker exec agent-server /opt/agent-src/server/start.sh` |
+| 두 계정 모두 `Permission denied`, 키 등록 때 `invalid user 'agent-admin'` | 2.3을 하지 않아 `agent-admin` 계정이 없다. 없는 계정도 sshd는 똑같이 거부한다 | `id agent-admin` (`no such user`) | 2.3을 실행한 뒤 시험을 처음부터 다시 한다 |
+| 계정은 있는데 `agent-admin`이 `Permission denied`, 앞에 `Warning: Identity file /tmp/k not accessible`이 나오기도 함 | 키가 없거나 등록되지 않았다. 키 등록 반복문을 건너뛰었거나, 정리 줄(`rm -r /tmp/k /tmp/k.pub /root/.ssh /home/agent-admin/.ssh`)을 이미 실행한 뒤 접속만 다시 한 경우다 | `ls -l /tmp/k /home/agent-admin/.ssh/authorized_keys` (파일이 없음) | `ssh-keygen -q -t ed25519 -N '' -f /tmp/k`부터 시험 전체를 다시 실행한다 |
+| `root`도 `uid=0(root)`가 나옴 | `PermitRootLogin no`가 적용되지 않았다. 설정 파일이 없거나, 설정을 만들기 전에 띄운 sshd가 그대로 실행 중인 경우다 | `sshd -T \| grep permitrootlogin`: 설정 파일의 값을 보여 준다. `no`가 아니면 파일 문제이고, `no`인데 root가 접속되면 실행 중인 sshd가 예전 설정을 쓰고 있다 | 파일 문제면 2.1의 설정 명령을 다시 실행한다. 그 뒤 `pkill -x sshd; /usr/sbin/sshd`로 sshd를 다시 시작한다 |
+
+두 계정이 **모두** 거부될 때는 root 차단이 동작한다는 증거가 되지 않는다. `agent-admin`이 접속되고 `root`만 거부되어야, 거부된 이유가 키가 아니라 root 차단 설정임을 확인할 수 있다.
+
 </details>
 
 **판정: 정상.** sshd가 20022번에서만 대기한다. 같은 키로 `agent-admin`은 접속되고 `root`는 거부됐다. 증거: [01_ssh.txt](docs/evidence/01_ssh.txt)
