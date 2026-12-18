@@ -3028,21 +3028,26 @@ rotating pattern: /var/log/agent-app/agent_app.log  10485760 bytes (9 rotations)
 </details>
 
 <details>
-<summary><b>📂 확인 3: 10MB 회전과 10개 유지</b></summary>
+<summary><b>📂 확인 3: 10MB 회전과 10개 유지 (시험 폴더)</b></summary>
 
-**확인 명령 – 회전.** 실제 로그를 건드리지 않도록 같은 설정에서 경로만 `/tmp/rot`으로 바꿔 시험한다. 10MB 파일을 한 번 회전하고, 이어서 12번 더 반복한다(약 15초).
+**실험:** 실제 로그를 건드리지 않도록, 실제 설정에서 경로만 `/tmp/rot`으로 바꾼 사본으로 시험한다. 내용 없이 크기만 정한 `monitor.log`를 만들어 ① 10MB보다 1바이트 작을 때, ② 정확히 10MB일 때 회전시켜 보고, ③ 12번 더 회전시켜 파일 수를 센다(약 15초).
+
+**확인 기준**
+
+| 단계 | 확인할 것 | 근거가 되는 설정 |
+|---|---|---|
+| ① 10,485,759바이트 | 회전하지 **않는다**. `monitor.log` 하나만 있다 | `size 10M` |
+| ② 10,485,760바이트(10MB) | 회전한다. `monitor.<날짜-시각>.log`(10,485,760바이트)와 빈 `monitor.log`(`-rw-rw----`, `agent-admin agent-core`)가 있다 | `size 10M`, `dateext`, `create 0660 agent-admin agent-core` |
+| ③ 12번 더 회전(총 13번) | 파일이 **10개**다. 회전된 파일은 가장 최근 9개만 남고, 현재 `monitor.log` 1개를 더해 10개다 | `rotate 9` |
+
+**단계 1: 시험 준비**
 
 ```bash
 install -d -o agent-admin -g agent-core -m 2770 /tmp/rot
 sed 's#/var/log/agent-app#/tmp/rot#' /etc/logrotate.d/agent-app > /tmp/rot.conf
-truncate -s 10M /tmp/rot/monitor.log
+truncate -s 10485759 /tmp/rot/monitor.log
 chown agent-admin:agent-core /tmp/rot/monitor.log
-logrotate -s /tmp/rot.state /tmp/rot.conf
-ls -l /tmp/rot
-for i in $(seq 12); do truncate -s 10M /tmp/rot/monitor.log; sleep 1; logrotate -s /tmp/rot.state /tmp/rot.conf; done
-ls /tmp/rot
-ls /tmp/rot | wc -l
-rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
+chmod 660 /tmp/rot/monitor.log
 ```
 
 <details>
@@ -3073,16 +3078,16 @@ rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
    - `>`: 출력을 화면 대신 파일에 저장한다. 파일이 있으면 덮어쓴다
    - `/tmp/rot.conf`: 저장할 사본이다
 2. 전체 동작
-   - 실제 설정에서 로그 경로만 시험용 폴더로 바꾼 사본을 만든다. 원본은 그대로다.
+   - 실제 설정에서 로그 경로만 시험용 폴더로 바꾼 사본을 만든다. 회전 규칙(`size 10M`, `rotate 9` 등)은 그대로이고 원본 설정도 그대로다. 사본에는 `agent_app.log` 규칙도 들어 있지만, 시험 폴더에 그 파일이 없으므로 `missingok`에 따라 건너뛴다.
 
-**`truncate -s 10M /tmp/rot/monitor.log`**
+**`truncate -s 10485759 /tmp/rot/monitor.log`**
 
 1. 구성 요소별 상세 분석
    - `truncate` (잘라 내다): 파일을 지정한 크기로 맞춘다. 파일이 없으면 만든다
-   - `-s 10M` (--size): 크기다. 10MB이다
+   - `-s 10485759` (--size): 크기다. 10MB(10 × 1024 × 1024 = 10,485,760바이트)보다 1바이트 작다
    - `/tmp/rot/monitor.log`: 크기를 맞출 파일이다
 2. 전체 동작
-   - 내용을 10MB나 쓰지 않고도 10MB 파일을 바로 만든다.
+   - 내용을 쓰지 않고도 회전 기준 바로 아래 크기의 파일을 만든다.
 
 **`chown agent-admin:agent-core /tmp/rot/monitor.log`**
 
@@ -3093,19 +3098,52 @@ rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
 2. 전체 동작
    - root가 만든 시험용 파일의 소유자를 실제 로그와 같게 바꾼다.
 
+**`chmod 660 /tmp/rot/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `chmod` (Change Mode): 파일의 권한을 바꾼다
+   - `660`: 소유자와 그룹은 읽기(4) + 쓰기(2), 그 외는 없음이다
+   - `/tmp/rot/monitor.log`: 권한을 바꿀 파일이다
+2. 전체 동작
+   - 권한도 실제 로그(`-rw-rw----`)와 같게 맞춘다. 이 줄이 없으면 root가 만든 파일의 기본 권한(644)이 회전된 파일에 그대로 남아, 설정이 잘못된 것처럼 보인다.
+
 </details>
 
+**단계 2: 10MB보다 1바이트 작을 때 → 회전하지 않아야 한다**
+
+```bash
+logrotate -s /tmp/rot.state /tmp/rot.conf
+ls -l /tmp/rot
+```
+
+**단계 3: 정확히 10MB일 때 → 회전해야 한다**
+
+```bash
+truncate -s 10M /tmp/rot/monitor.log
+logrotate -s /tmp/rot.state /tmp/rot.conf
+ls -l /tmp/rot
+```
+
 <details>
-<summary><b>회전 한 번 실행 상세 설명</b> (눌러서 펼치기)</summary>
+<summary><b>회전 실행 상세 설명</b> (눌러서 펼치기)</summary>
 
 **`logrotate -s /tmp/rot.state /tmp/rot.conf`**
 
 1. 구성 요소별 상세 분석
    - `logrotate` (Log Rotate): 커진 로그를 나눠 보관하고 오래된 것을 지운다
-   - `-s /tmp/rot.state` (--state): 마지막 회전 시각을 적어 두는 상태 파일이다
+   - `-s /tmp/rot.state` (--state): 마지막 회전 시각을 적어 두는 상태 파일이다. 없으면 logrotate가 만든다
    - `/tmp/rot.conf`: 읽을 설정 파일이다
 2. 전체 동작
-   - 시험용 설정대로 실제로 회전한다. 상태 파일을 따로 써서 진짜 회전 기록과 섞이지 않게 한다.
+   - 시험용 설정대로 실제로 회전한다. 상태 파일을 따로 써서 진짜 회전 기록(`/var/lib/logrotate/status`)과 섞이지 않게 한다.
+
+**`truncate -s 10M /tmp/rot/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `truncate` (잘라 내다): 파일을 지정한 크기로 맞춘다
+   - `-s 10M` (--size): 크기다. 10MB(10,485,760바이트)이다
+   - `/tmp/rot/monitor.log`: 크기를 맞출 파일이다
+2. 전체 동작
+   - 1바이트를 더해 회전 기준에 정확히 맞춘다.
 
 **`ls -l /tmp/rot`**
 
@@ -3114,9 +3152,17 @@ rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
    - `-l` (Long): 권한, 소유자, 그룹, 크기까지 자세히 보여 준다
    - `/tmp/rot`: 확인할 폴더다
 2. 전체 동작
-   - 회전된 파일과 새 `monitor.log`가 생겼는지 확인한다.
+   - 회전 전후의 파일 이름, 크기, 권한을 비교한다.
 
 </details>
+
+**단계 4: 12번 더 회전 → 10개만 남아야 한다**
+
+```bash
+for i in $(seq 12); do truncate -s 10M /tmp/rot/monitor.log; sleep 1; logrotate -s /tmp/rot.state /tmp/rot.conf; done
+ls /tmp/rot
+ls /tmp/rot | wc -l
+```
 
 <details>
 <summary><b>12번 반복과 개수 확인 상세 설명</b> (눌러서 펼치기)</summary>
@@ -3129,12 +3175,11 @@ rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
    - `$(seq 12)`: 괄호 안 명령의 출력으로 바뀐다
    - `seq` (Sequence): 연속된 숫자를 출력한다. `seq 12`는 1부터 12까지다
    - `do`, `done`: 반복할 명령의 시작과 끝이다
-   - `truncate` (잘라 내다): 파일을 지정한 크기로 맞춘다. 파일이 없으면 만든다
-   - `sleep`: 뒤에 적은 초만큼 기다린다
-   - `1`: 기다릴 시간이다. 1초다
-   - `logrotate` (Log Rotate): 커진 로그를 나눠 보관하고 오래된 것을 지운다
+   - `truncate -s 10M /tmp/rot/monitor.log`: 회전 뒤 새로 생긴 빈 `monitor.log`를 다시 10MB로 키운다
+   - `sleep 1`: 1초 기다린다
+   - `logrotate -s /tmp/rot.state /tmp/rot.conf`: 회전한다
 2. 전체 동작
-   - "10MB로 키우기 → 1초 쉬기 → 회전"을 12번 반복한다. 파일 이름에 초까지 들어가므로, 1초 쉬지 않으면 이름이 겹친다.
+   - "10MB로 키우기 → 1초 쉬기 → 회전"을 12번 반복한다. 회전된 파일 이름에 초까지 들어가므로(`dateformat .%Y%m%d-%H%M%S`), 1초 쉬지 않으면 같은 이름이 생겨 회전이 실패한다.
 
 **`ls /tmp/rot | wc -l`**
 
@@ -3145,9 +3190,15 @@ rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
    - `wc` (Word Count): 줄, 단어, 글자 수를 센다
    - `-l` (--lines): 줄 수만 센다
 2. 전체 동작
-   - 파일 목록의 줄 수, 즉 파일 개수를 센다. 13번 회전했으므로 제한이 없다면 14개지만, 오래된 4개가 삭제되어 10이 나와야 한다.
+   - 파일 목록의 줄 수, 즉 파일 개수를 센다.
 
 </details>
+
+**단계 5: 정리**
+
+```bash
+rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
+```
 
 <details>
 <summary><b>시험 파일 정리 상세 설명</b> (눌러서 펼치기)</summary>
@@ -3161,74 +3212,73 @@ rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
    - `/tmp/rot.conf`: 지울 파일이다
    - `/tmp/rot.state`: 지울 파일이다
 2. 전체 동작
-   - 시험용 폴더와 파일을 지운다.
+   - 시험용 폴더와 파일을 지운다. 회전된 파일이 하나에 10MB씩이라 남겨 두면 약 90MB를 차지한다.
 
 </details>
 
 **결과**
 
 ```text
-$ ls -l /tmp/rot            (10MB 파일을 한 번 회전한 뒤)
--rw-r--r-- 1 agent-admin agent-core 10485760 Dec 15 12:24 monitor.20261215-122420.log
--rw-rw---- 1 agent-admin agent-core        0 Dec 15 12:24 monitor.log
+$ ls -l /tmp/rot                (단계 2: 10,485,759바이트에서 logrotate 실행 후)
+total 0
+-rw-rw---- 1 agent-admin agent-core 10485759 Dec 18 18:44 monitor.log
 
-$ ls /tmp/rot               (12번 더 회전한 뒤)
-monitor.20261215-122425.log
-monitor.20261215-122426.log
-monitor.20261215-122427.log
-monitor.20261215-122428.log
-monitor.20261215-122429.log
-monitor.20261215-122430.log
-monitor.20261215-122431.log
-monitor.20261215-122432.log
-monitor.20261215-122433.log
+$ ls -l /tmp/rot                (단계 3: 10,485,760바이트에서 logrotate 실행 후)
+total 4
+-rw-rw---- 1 agent-admin agent-core 10485760 Dec 18 18:44 monitor.20261218-184422.log
+-rw-rw---- 1 agent-admin agent-core        0 Dec 18 18:44 monitor.log
+
+$ ls /tmp/rot                   (단계 4: 12번 더 회전한 뒤)
+monitor.20261218-184426.log
+monitor.20261218-184427.log
+monitor.20261218-184428.log
+monitor.20261218-184429.log
+monitor.20261218-184430.log
+monitor.20261218-184431.log
+monitor.20261218-184432.log
+monitor.20261218-184433.log
+monitor.20261218-184434.log
 monitor.log
 
 $ ls /tmp/rot | wc -l
 10
 ```
 
-**실제 로그 폴더에서도 확인했다.** 위의 시험은 빈 파일의 크기만 늘린 것이므로, 실제 형식의 로그 줄로 `monitor.log`를 채워 cron과 같은 명령으로 한 번 더 시험했다.
+**결과 읽는 법**
 
-| 상황 | `monitor.log` 크기 | logrotate 실행 결과 |
+| 단계 | 결과 | 판정 |
 |---|---|---|
-| 10MB 직전까지 채움 | 10485719바이트 | 회전하지 않음 |
-| `monitor.sh`가 한 줄을 더 기록함 | 10485780바이트 | `monitor.20261215-123106.log`로 회전 |
-| 12번 더 채우고 회전함 | – | 현재 파일을 더해 **10개** |
+| ② | 10,485,759바이트에서는 `monitor.log` 하나뿐이다 | 기준 미만은 회전하지 않음 |
+| ③ | 10,485,760바이트에서 `monitor.20261218-184422.log`로 이름이 바뀌고, 빈 `monitor.log`가 `-rw-rw---- agent-admin agent-core`로 새로 생겼다 | 10MB에서 회전, 새 파일의 주인과 권한이 설정과 같음 |
+| ④ | 13번 회전했는데 회전된 파일은 18:44:26 ~ 18:44:34의 9개뿐이다. 처음 회전된 `184422`를 포함한 오래된 4개는 지워졌다 | 현재 파일을 더해 **10개** 유지 |
 
-회전 전의 171898줄은 회전된 파일에 모두 남았고, 다음 기록은 새 `monitor.log`에 이어졌다.
-
-**cron이 자동으로 회전하는지도 확인했다.** 실제 `monitor.log`를 10MB 이상으로 채우고 손대지 않은 결과, 12:35에 회전되고 새 파일에 기록이 이어졌다.
-
-```text
-$ ls -l /var/log/agent-app/monitor*.log          (12:32, 회전 전)
-10485961 Dec 15 12:32 monitor.log
-
-$ ls -l /var/log/agent-app/monitor*.log          (12:36, 회전 후)
-10486083 Dec 15 12:34 monitor.20261215-123501.log
-     122 Dec 15 12:36 monitor.log
-```
+증거: [08_rotation.txt](docs/evidence/08_rotation.txt)의 (6)
 
 </details>
 
 <details>
-<summary><b>📂 확인 4: 실제 로그 폴더에서 10MB가 넘으면 새 파일을 만드는지 직접 시험</b></summary>
+<summary><b>📂 확인 4: 실제 로그 폴더에서 회전 (직접 실행과 cron 자동 실행)</b></summary>
 
-실제 `monitor.log`를 10MB 이상으로 채워 회전시키고, 새 `monitor.log`에 기록이 이어지는지 본다. **실제 로그를 쓰므로 3절까지 마친 뒤에 실행한다.** 원래 내용은 먼저 복사해 두고 마지막에 되돌린다.
+**실험:** 확인 3은 내용이 없는 파일로 시험했다. 여기서는 실제 `/var/log/agent-app/monitor.log`에 실제 형식의 로그 줄을 덧붙여 10MB를 넘긴 뒤, ① logrotate를 직접 실행해 회전시키고, ② 한 번 더 채운 뒤 아무것도 하지 않고 cron이 5분마다 실행하는 logrotate가 회전시키는지 본다.
+
+**실제 로그를 쓰므로 3절까지 마친 뒤에 실행한다.** 시험 줄이 섞이면 3.1 `report.sh`의 통계와 줄 수가 달라지기 때문이다. 원래 내용은 먼저 복사해 두고 마지막에 되돌린다.
+
+**확인 기준**
+
+| 단계 | 확인할 것 |
+|---|---|
+| ① 채운 직후 | `monitor.log`가 회전 기준인 10,485,760바이트보다 크다 |
+| ① logrotate 직접 실행 후 | 그 파일이 `monitor.<날짜-시각>.log`로 바뀌고, 빈 `monitor.log`가 새로 생겼다 |
+| ① 다음 기록 | `monitor.sh`가 쓴 줄은 새 `monitor.log`에만 있다 |
+| ② cron 자동 실행 | logrotate를 직접 실행하지 않아도 5분 단위 시각(0분, 5분, 10분처럼 5의 배수인 분) 직후에 회전된 파일이 하나 더 생기고, cron의 `monitor.sh`가 새 `monitor.log`에 기록을 이어 간다 |
+
+**단계 1: 원래 로그 보관과 10MB 채우기**
 
 ```bash
 cd /var/log/agent-app
 cp -p monitor.log /tmp/monitor.bak
 yes '[2026-01-01 00:00:00] PID:999 CPU:1.0% MEM:4.0% DISK_USED:1%' | head -n 171900 >> monitor.log
 ls -l monitor.*
-/usr/sbin/logrotate /etc/logrotate.d/agent-app
-ls -l monitor.*
-su - agent-admin -c '$AGENT_HOME/bin/monitor.sh > /dev/null'
-cat monitor.log
-rm monitor.$(date +%Y%m%d)-*.log
-cat /tmp/monitor.bak > monitor.log
-rm /tmp/monitor.bak
-cd
 ```
 
 <details>
@@ -3257,15 +3307,10 @@ cd
 1. 구성 요소별 상세 분석
    - `yes '글자'`: 주어진 글자를 한 줄씩 끝없이 출력한다. 여기서는 로그와 같은 형식의 한 줄이다
    - `|` (Pipe): 앞의 출력을 `head`의 입력으로 넘긴다
-   - `head -n 171900` (--lines): 앞의 171900줄만 남긴다. 한 줄이 61바이트이므로 약 10.5MB(10485900바이트)다
+   - `head -n 171900` (--lines): 앞의 171900줄만 남긴다. 한 줄이 61바이트이므로 약 10.5MB(10,485,900바이트)다
    - `>> monitor.log`: 파일 끝에 덧붙인다. 원래 있던 기록은 지우지 않는다
 2. 전체 동작
-   - `monitor.log`를 회전 기준인 10485760바이트보다 크게 만든다.
-
-</details>
-
-<details>
-<summary><b>회전과 새 기록 확인 상세 설명</b> (눌러서 펼치기)</summary>
+   - `monitor.log`를 회전 기준인 10,485,760바이트보다 크게 만든다.
 
 **`ls -l monitor.*`**
 
@@ -3274,7 +3319,23 @@ cd
    - `-l` (Long): 권한, 소유자, 크기, 시각까지 자세히 보여 준다
    - `monitor.*`: `monitor.`으로 시작하는 파일이다. 현재 로그와 회전된 로그가 모두 해당한다
 2. 전체 동작
-   - 회전 전과 후에 한 번씩 실행해 파일이 나뉘었는지 비교한다.
+   - `monitor.log`의 크기가 10,485,760바이트보다 큰지 확인한다.
+
+</details>
+
+**단계 2: logrotate 직접 실행과 다음 기록 확인**
+
+```bash
+/usr/sbin/logrotate /etc/logrotate.d/agent-app
+ls -l monitor.*
+su - agent-admin -c '$AGENT_HOME/bin/monitor.sh > /dev/null'
+cat monitor.log
+```
+
+채운 뒤 이 단계 전에 5분 단위 시각이 지나면 cron이 먼저 회전시킨다. 그때는 직접 실행한 logrotate가 할 일이 없지만, `ls -l` 결과는 같다.
+
+<details>
+<summary><b>회전과 새 기록 확인 상세 설명</b> (눌러서 펼치기)</summary>
 
 **`/usr/sbin/logrotate /etc/logrotate.d/agent-app`**
 
@@ -3282,7 +3343,7 @@ cd
    - `/usr/sbin/logrotate` (Log Rotate): 로그를 회전하는 도구다
    - `/etc/logrotate.d/agent-app`: 2.9에서 설치한 설정 파일이다
 2. 전체 동작
-   - cron이 5분마다 실행하는 것과 같은 명령이다. 10MB를 넘었으므로 이름을 바꾸고 빈 `monitor.log`를 만든다. **자동으로 되는지 보려면 이 명령을 빼고** 5분마다 돌아오는 시각(0분, 5분, 10분 …)까지 기다린다.
+   - cron이 5분마다 실행하는 것과 같은 명령이다. 10MB를 넘었으므로 이름을 바꾸고 빈 `monitor.log`를 만든다.
 
 **`su - agent-admin -c '$AGENT_HOME/bin/monitor.sh > /dev/null'`**
 
@@ -3299,9 +3360,58 @@ cd
    - `cat` (Concatenate): 파일의 내용을 그대로 출력한다
    - `monitor.log`: 회전 뒤에 새로 만들어진 파일이다
 2. 전체 동작
-   - 새 파일에 방금 기록한 줄만 있는지 확인한다.
+   - 새 파일에 회전 뒤의 기록만 있는지 확인한다.
 
 </details>
+
+**단계 3: cron이 자동으로 회전하는지 확인**
+
+다시 10MB를 넘긴 뒤 logrotate를 실행하지 않고 기다린다. cron의 logrotate는 5분 단위 시각에 실행되므로 최대 5분쯤 걸린다.
+
+```bash
+yes '[2026-01-01 00:00:00] PID:999 CPU:1.0% MEM:4.0% DISK_USED:1%' | head -n 171900 >> monitor.log
+date '+%F %T'; ls -l monitor.*
+while [ $(stat -c %s monitor.log) -ge 10485760 ]; do sleep 5; done; sleep 60
+date '+%F %T'; ls -l monitor.*
+cat monitor.log
+```
+
+<details>
+<summary><b>자동 회전 대기 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`date '+%F %T'; ls -l monitor.*`**
+
+1. 구성 요소별 상세 분석
+   - `date` (날짜): 현재 날짜와 시각을 출력한다
+   - `'+%F %T'` (Format): `연-월-일 시:분:초` 형식이다
+   - `;`: 앞 명령의 성공과 관계없이 다음 명령을 실행한다
+   - `ls -l monitor.*`: `monitor.`으로 시작하는 파일을 자세히 보여 준다
+2. 전체 동작
+   - 기다리기 전과 후의 시각과 파일을 남겨, 언제 회전됐는지 비교할 수 있게 한다.
+
+**`while [ $(stat -c %s monitor.log) -ge 10485760 ]; do sleep 5; done; sleep 60`**
+
+1. 구성 요소별 상세 분석
+   - `while 조건; do 명령; done`: 조건이 맞는 동안 명령을 반복한다
+   - `stat -c %s monitor.log` (Status): 파일 정보 중 크기(`%s`, 바이트)만 출력한다
+   - `$(stat -c %s monitor.log)`: 괄호 안 명령의 출력, 즉 크기 숫자로 바뀐다
+   - `[ A -ge B ]`: A가 B보다 크거나 같은지(Greater or Equal) 검사한다
+   - `10485760`: 회전 기준(10MB)이다
+   - `sleep 5`: 5초 기다린다
+   - `sleep 60`: 회전된 뒤 1분 더 기다린다. 그동안 cron의 `monitor.sh`가 새 파일에 한 줄을 쓴다
+2. 전체 동작
+   - `monitor.log`가 10MB 이상인 동안 5초마다 다시 본다. cron의 logrotate가 회전시키면 새 `monitor.log`가 작아져 반복이 끝나고, 1분 뒤에 다음 명령으로 넘어간다.
+
+</details>
+
+**단계 4: 원래대로 되돌리기**
+
+```bash
+rm monitor.$(date +%Y%m%d)-*.log
+cat /tmp/monitor.bak > monitor.log
+rm /tmp/monitor.bak
+cd
+```
 
 <details>
 <summary><b>원래대로 되돌리기 상세 설명</b> (눌러서 펼치기)</summary>
@@ -3313,7 +3423,7 @@ cd
    - `$(date +%Y%m%d)`: 오늘 날짜로 바뀐다. 예를 들면 `20261215`다
    - `-*.log`: 뒤의 시각은 무엇이든 해당한다
 2. 전체 동작
-   - 시험에서 만든 회전 파일을 지운다. 오늘 회전된 파일을 모두 지우므로, 시험 전에 오늘 회전된 로그가 있었다면 파일 이름을 직접 적어 지운다.
+   - 단계 2와 3에서 만든 회전 파일을 지운다. 오늘 회전된 파일을 모두 지우므로, 시험 전에 오늘 회전된 로그가 있었다면 파일 이름을 직접 적어 지운다.
 
 **`cat /tmp/monitor.bak > monitor.log`**
 
@@ -3341,6 +3451,8 @@ cd
 
 </details>
 
+**결과 – 단계 1, 2 (직접 실행)**
+
 ```text
 $ ls -l monitor.*
 -rw-rw----+ 1 agent-admin agent-core 10486022 Dec 15 13:53 monitor.log
@@ -3357,11 +3469,41 @@ $ cat monitor.log
 [2026-12-15 13:53:22] PID:288 CPU:3.4% MEM:17.3% DISK_USED:1%
 ```
 
-10MB를 넘은 파일은 날짜가 붙은 이름으로 바뀌었고, 새 `monitor.log`에는 회전 뒤의 기록만 있다. 증거: [16_hands_on.txt](docs/evidence/16_hands_on.txt)
+증거: [16_hands_on.txt](docs/evidence/16_hands_on.txt)의 (2)
+
+**결과 – 단계 3 (cron 자동 실행)**
+
+```text
+$ date '+%F %T'; ls -l monitor.*                  (채운 직후)
+2026-12-15 12:32:04
+-rw-rw----+ 1 agent-admin agent-core 10485961 Dec 15 12:32 monitor.log
+
+$ date '+%F %T'; ls -l monitor.*                  (회전되고 1분 뒤)
+2026-12-15 12:36:07
+-rw-rw----+ 1 agent-admin agent-core 10486083 Dec 15 12:34 monitor.20261215-123501.log
+-rw-rw----+ 1 agent-admin agent-core      122 Dec 15 12:36 monitor.log
+
+$ cat monitor.log
+[2026-12-15 12:35:03] PID:388 CPU:1.5% MEM:4.0% DISK_USED:1%
+[2026-12-15 12:36:02] PID:388 CPU:3.2% MEM:5.0% DISK_USED:1%
+```
+
+증거: [08_rotation.txt](docs/evidence/08_rotation.txt)의 (5). 이 기록은 단계 2 없이 따로 실행한 것이라 `ls`에 회전된 파일이 하나만 보인다. 단계 2에 이어서 하면 단계 2에서 회전된 파일도 함께 보인다.
+
+**결과 읽는 법**
+
+| 단계 | 결과 | 판정 |
+|---|---|---|
+| ① 채운 직후 | 10,486,022바이트로 기준 10,485,760바이트보다 크다 | 회전 조건을 만족 |
+| ① 직접 실행 | `monitor.20261215-135321.log`로 바뀌고 빈 `monitor.log`가 생겼다 | 10MB를 넘으면 회전 |
+| ① 다음 기록 | 새 `monitor.log`에 13:53:22의 한 줄만 있다 | 회전 뒤 기록이 새 파일에 이어짐 |
+| ② cron 자동 실행 | 12:32에 채웠고, 직접 실행하지 않았는데 12:35에 `monitor.20261215-123501.log`가 생겼다. 새 `monitor.log`에는 12:35, 12:36의 두 줄이 있다 | cron이 5분 단위 시각에 자동으로 회전하고, cron의 `monitor.sh`가 새 파일에 기록 |
+
+이 밖에 실제 로그 폴더에서 10MB 직전(10,485,719바이트)에는 회전하지 않고, `monitor.sh`가 한 줄을 더 써서 넘은 순간(10,485,780바이트) 회전하며, 회전 전의 171,898줄이 회전된 파일에 모두 남는 것도 확인했다. 증거: [08_rotation.txt](docs/evidence/08_rotation.txt)의 (2), (3)
 
 </details>
 
-**판정: 정상.** 로그 형식이 요구사항과 같다. 10MB(10485760바이트)에서 회전하고, 13번 회전한 뒤에도 파일은 10개다. 회전은 cron이 자동으로 실행한다. 증거: [08_rotation.txt](docs/evidence/08_rotation.txt)
+**판정: 정상.** 로그 형식이 요구사항과 같다. 10,485,759바이트에서는 회전하지 않고 10MB(10,485,760바이트)에서 회전하며, 13번 회전한 뒤에도 파일은 10개다. 실제 로그 폴더에서도 같고, 회전은 cron이 5분마다 자동으로 실행한다. 증거: [08_rotation.txt](docs/evidence/08_rotation.txt), [16_hands_on.txt](docs/evidence/16_hands_on.txt)
 
 <details>
 <summary><b>📂 참고: 크기 기준 회전과 시간 기준 보존의 차이</b></summary>

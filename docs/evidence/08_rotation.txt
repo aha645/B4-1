@@ -156,3 +156,61 @@ $ date '+%F %T'; ls -l /var/log/agent-app/monitor*.log; echo '-- 새 monitor.log
 [PASS] 손대지 않아도 cron 이 5분 단위 시각에 회전
 
 $ rm /var/log/agent-app/monitor.2*.log
+
+===== (6) 시험 폴더에서 10MB 경계와 10개 유지 (README 2.9 확인 3) =====
+
+# 2026-12-18 에 README 2.9 확인 3 의 명령을 그대로 실행했다. 같은 이미지(agent-server:b4-1)로 띄운 임시 컨테이너에
+# 계정 agent-admin, 그룹 agent-core 와 server/logrotate-agent-app.conf 를 /etc/logrotate.d/agent-app 으로 설치한 상태다.
+# 10MB 보다 1바이트 작을 때는 회전하지 않고, 정확히 10MB 에서 회전하며, 13번 회전해도 10개만 남는지 본다.
+
+시작 2026-12-18 18:44:22 KST
+
+$ install -d -o agent-admin -g agent-core -m 2770 /tmp/rot
+
+$ sed 's#/var/log/agent-app#/tmp/rot#' /etc/logrotate.d/agent-app > /tmp/rot.conf
+
+$ truncate -s 10485759 /tmp/rot/monitor.log
+
+$ chown agent-admin:agent-core /tmp/rot/monitor.log
+
+$ chmod 660 /tmp/rot/monitor.log
+
+$ logrotate -s /tmp/rot.state /tmp/rot.conf
+
+$ ls -l /tmp/rot
+total 0
+-rw-rw---- 1 agent-admin agent-core 10485759 Dec 18 18:44 monitor.log
+
+$ truncate -s 10M /tmp/rot/monitor.log
+
+$ logrotate -s /tmp/rot.state /tmp/rot.conf
+
+$ ls -l /tmp/rot
+total 4
+-rw-rw---- 1 agent-admin agent-core 10485760 Dec 18 18:44 monitor.20261218-184422.log
+-rw-rw---- 1 agent-admin agent-core        0 Dec 18 18:44 monitor.log
+
+$ for i in $(seq 12); do truncate -s 10M /tmp/rot/monitor.log; sleep 1; logrotate -s /tmp/rot.state /tmp/rot.conf; done
+
+$ ls /tmp/rot
+monitor.20261218-184426.log
+monitor.20261218-184427.log
+monitor.20261218-184428.log
+monitor.20261218-184429.log
+monitor.20261218-184430.log
+monitor.20261218-184431.log
+monitor.20261218-184432.log
+monitor.20261218-184433.log
+monitor.20261218-184434.log
+monitor.log
+
+$ ls /tmp/rot | wc -l
+10
+
+$ rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
+
+종료 2026-12-18 18:44:34 KST
+
+[PASS] 10485759 바이트에서는 회전하지 않음
+[PASS] 10485760 바이트(10MB)에서 회전, 새 monitor.log 는 -rw-rw---- agent-admin agent-core
+[PASS] 13번 회전 후 현재 파일 포함 10개 유지, 처음 회전된 파일은 삭제됨
