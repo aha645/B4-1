@@ -93,3 +93,125 @@ $ su - agent-admin -c 'cd "$AGENT_HOME" && AGENT_KEY_PATH="$AGENT_HOME/api_keys"
 [4/5] Checking Port Availability          [FAIL]
    >>> Port 15034 is already in use.
 [5/5] Verifying Log Permission            [FAIL]
+
+# 아래 [E], [F]는 2026-12-21 에 같은 방법으로 만든 새 시험용 컨테이너에서 실행했다.
+# 명령은 README 2.6 "앱이 이미 실행 중이라 [4/5]에서 실패할 때"에 적은 그대로다.
+
+===== [E] 앱이 실행 중일 때 끄고 다시 실행 =====
+
+$ ps -o user:12,pid,ppid,etime,args -C agent-app-linux-x86
+USER             PID    PPID     ELAPSED COMMAND
+agent-admin      422     420       01:26 /home/agent-admin/agent-app/agent-app-linux-x86
+agent-admin      424     422       01:26 /home/agent-admin/agent-app/agent-app-linux-x86
+
+$ ss -tln | grep 15034
+LISTEN 0      1            0.0.0.0:15034      0.0.0.0:*
+
+$ pkill -INT -x agent-app-linux
+
+$ sleep 3
+
+$ pgrep -l -x agent-app-linux || echo "앱 종료됨"
+앱 종료됨
+
+$ ss -tln | grep 15034 || echo "15034 비어 있음"
+15034 비어 있음
+
+$ su - agent-admin -c 'cd "$AGENT_HOME" && AGENT_KEY_PATH="$AGENT_HOME/api_keys" timeout -s INT 6 ./agent-app-linux-x86 2>&1 | head -14'
+>>> Starting Agent Boot Sequence...
+[1/5] Checking User Account               [OK]
+   ... Running as service user 'agent-admin' (uid=1000)
+[2/5] Verifying Environment Variables     [OK]
+   ... All required Envs correct
+[3/5] Checking Required Files             [OK]
+   ... Verified 'secret.key' with correct key string.
+[4/5] Checking Port Availability          [OK]
+   ... Port 15034 is available.
+[5/5] Verifying Log Permission            [OK]
+   ... Log directory is writable: /var/log/agent-app
+------------------------------------------------------------
+All Boot Checks Passed!
+Agent READY
+
+$ /opt/agent-src/server/4_app.sh
+
+$ sleep 6
+
+$ ps -o user:12,pid,ppid,etime,args -C agent-app-linux-x86
+USER             PID    PPID     ELAPSED COMMAND
+agent-admin      520     518       00:06 /home/agent-admin/agent-app/agent-app-linux-x86
+agent-admin      522     520       00:06 /home/agent-admin/agent-app/agent-app-linux-x86
+
+$ /opt/agent-src/server/4_app.sh
+
+$ pgrep -l -x agent-app-linux
+520 agent-app-linux
+522 agent-app-linux
+
+===== [F] SIGINT를 무시하도록 실행된 앱 =====
+
+$ pkill -INT -x agent-app-linux; sleep 3
+
+# --default-signal 없이 & 로 띄운다(일부러 만든 잘못된 실행)
+$ runuser -l agent-admin -c 'cd "$AGENT_HOME" && exec env AGENT_KEY_PATH="$AGENT_HOME/api_keys" "$AGENT_HOME/agent-app-linux-x86"' </dev/null >/tmp/bad.log 2>&1 &
+
+$ sleep 6
+
+$ grep SigIgn /proc/$(pgrep -n -x agent-app-linux)/status
+SigIgn:	0000000001001006
+
+$ pkill -INT -x agent-app-linux
+
+$ sleep 3
+
+$ pgrep -l -x agent-app-linux || echo "앱 종료됨"
+531 agent-app-linux
+533 agent-app-linux
+
+$ pkill -TERM -x agent-app-linux
+
+$ sleep 3
+
+$ pgrep -l -x agent-app-linux || echo "앱 종료됨"
+앱 종료됨
+
+$ ss -tln | grep 15034 || echo "15034 비어 있음"
+15034 비어 있음
+
+$ /opt/agent-src/server/4_app.sh
+
+$ sleep 6
+
+$ grep SigIgn /proc/$(pgrep -n -x agent-app-linux)/status
+SigIgn:	0000000001001000
+
+
+===== [G] runuser까지 함께 정리되는지 확인 =====
+# 앱에만 SIGINT 를 보내고, 앱을 띄운 runuser 도 남지 않는지 본다(README 2.6).
+
+$ ps -o user:12,pid,ppid,stat,args -C runuser,agent-app-linux-x86
+USER             PID    PPID STAT COMMAND
+root            1142       1 S    runuser -l agent-admin -c          cd "$AGENT_HOME" &&         exec env --default-signal=INT,QUIT AGENT_KEY_PATH="$AGENT_HOME/api_keys" "$AGENT_HOME/agent-app-linux-x86"
+agent-admin     1143    1142 Ss   /home/agent-admin/agent-app/agent-app-linux-x86
+agent-admin     1145    1143 SN   /home/agent-admin/agent-app/agent-app-linux-x86
+
+$ pkill -INT -x agent-app-linux
+
+$ sleep 3
+
+$ ps --no-headers -o user:12,pid,ppid,stat,args -C runuser,agent-app-linux-x86 || echo "runuser와 앱 모두 종료됨"
+runuser와 앱 모두 종료됨
+
+$ ss -tln | grep 15034 || echo "15034 비어 있음"
+15034 비어 있음
+
+$ /opt/agent-src/server/4_app.sh
+
+$ sleep 5
+
+$ ps -o user:12,pid,ppid,stat,args -C runuser,agent-app-linux-x86
+USER             PID    PPID STAT COMMAND
+root            1295       1 S    runuser -l agent-admin -c          cd "$AGENT_HOME" &&         exec env --default-signal=INT,QUIT AGENT_KEY_PATH="$AGENT_HOME/api_keys" "$AGENT_HOME/agent-app-linux-x86"
+agent-admin     1297    1295 Ss   /home/agent-admin/agent-app/agent-app-linux-x86
+agent-admin     1299    1297 SN   /home/agent-admin/agent-app/agent-app-linux-x86
+

@@ -2354,7 +2354,7 @@ agent-admin      360     358 /home/agent-admin/agent-app/agent-app-linux-x86
 **실행 명령** (컨테이너 안의 root에서)
 
 ```bash
-pkill -INT -f agent-app-linux-x86
+pkill -INT -x agent-app-linux
 su - agent-admin
 cd "$AGENT_HOME"
 AGENT_KEY_PATH="$AGENT_HOME/api_keys" ./agent-app-linux-x86
@@ -2363,15 +2363,15 @@ AGENT_KEY_PATH="$AGENT_HOME/api_keys" ./agent-app-linux-x86
 <details>
 <summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
 
-**`pkill -INT -f agent-app-linux-x86`**
+**`pkill -INT -x agent-app-linux`**
 
 1. 구성 요소별 상세 분석
-   - `pkill` (Process Kill): 이름이나 명령 줄로 프로세스를 찾아 신호를 보낸다
-   - `-INT`: SIGINT(Ctrl+C와 같은 신호)를 보낸다. 앱이 스스로 정리하고 끝난다
-   - `-f` (--full): 프로세스 이름이 아니라 실행한 명령 줄 전체에서 찾는다. 프로세스 이름은 15자(`agent-app-linux`)에서 잘리기 때문이다
-   - `agent-app-linux-x86`: 찾을 글자다
+   - `pkill` (Process Kill): 조건에 맞는 프로세스를 찾아 신호를 보낸다
+   - `-INT` (Interrupt): SIGINT(Ctrl+C와 같은 신호)를 보낸다. 앱이 스스로 정리하고 끝난다
+   - `-x` (--exact): 이름이 정확히 같은 것만 찾는다
+   - `agent-app-linux`: 찾을 이름이다. 리눅스는 프로세스 이름을 15자까지만 기억하므로 뒤의 `-x86`을 뺀다
 2. 전체 동작
-   - 이미 실행 중인 앱을 끈다. 끄지 않으면 15034번을 이미 쓰고 있어 새로 실행한 앱이 `[4/5]`에서 실패한다.
+   - 이미 실행 중인 앱의 부모와 자식 프로세스를 모두 끈다. 끄지 않으면 15034번을 이미 쓰고 있어 새로 실행한 앱이 `[4/5]`에서 실패한다. 끈 뒤 포트가 비었는지 확인하는 방법은 아래 "앱이 이미 실행 중이라 `[4/5]`에서 실패할 때"에 있다.
 
 **`su - agent-admin`**
 
@@ -2435,7 +2435,190 @@ Agent READY
 |---|---|---|
 | `[2/5]` `Missing Env` | `-` 없이 `su`를 실행함 | `exit` 후 `su - agent-admin`으로 다시 로그인 |
 | `[2/5]` `Key Path Mismatch` | `AGENT_KEY_PATH`를 바꾸지 않고 실행함 | 실행하는 줄 앞에 `AGENT_KEY_PATH="$AGENT_HOME/api_keys"`를 붙임 |
-| `[4/5]` `Port 15034 is already in use` | `runuser`나 `start.sh`로 띄운 앱이 아직 실행 중 | root에서 `pkill -INT -f agent-app-linux-x86` 후 다시 실행 |
+| `[4/5]` `Port 15034 is already in use` | `runuser`나 `start.sh`로 띄운 앱이 아직 실행 중 | 아래 "앱이 이미 실행 중이라 `[4/5]`에서 실패할 때" |
+
+<details>
+<summary><b>📂 앱이 이미 실행 중이라 <code>[4/5]</code>에서 실패할 때</b></summary>
+
+앱은 15034번 포트를 혼자 써야 하므로 한 번에 하나만 실행할 수 있다. `runuser`나 `start.sh`로 띄운 앱이 남아 있으면, 새로 실행한 앱은 다음과 같이 멈춘다.
+
+```text
+[4/5] Checking Port Availability          [FAIL]
+   >>> Port 15034 is already in use.
+```
+
+**먼저 정할 것: 기존 앱을 끌 필요가 있는가**
+
+- **앱이 정상 동작하는지만 보려는 경우에는 끄지 않는다.** 이미 실행 중인 앱의 출력을 보면 된다. `start.sh`로 띄웠다면 호스트에서 `docker logs agent-server`로, 2.6의 설정 명령으로 띄웠다면 `cat /tmp/app.log`로 본다.
+- **직접 실행해 화면으로 보려는 경우에는** 아래 순서로 기존 앱을 끄고 다시 실행한다.
+
+**프로세스 구조**
+
+앱을 실행하면 프로세스 세 개가 부모와 자식으로 이어진다.
+
+```text
+runuser (root)                    앱을 띄우고, 앱이 끝나기를 기다린다
+ └─ agent-app-linux-x86 (agent-admin)   앱의 부모 프로세스
+     └─ agent-app-linux-x86 (agent-admin)   앱의 자식 프로세스
+```
+
+`runuser`는 `exec`로 셸을 앱으로 바꾸므로 그 사이에 셸 프로세스는 없다. 종료 신호는 앱에만 보낸다. `runuser`는 기다리던 앱이 끝나면 할 일이 없어 스스로 끝난다. `pkill -f agent-app-linux-x86`처럼 명령 줄 전체에서 찾으면 명령 줄에 앱 이름이 들어 있는 `runuser`까지 신호를 받으므로, 이름이 정확히 같은 앱만 고르는 `-x`를 쓴다.
+
+**해결 명령** (컨테이너 안의 root에서)
+
+```bash
+ps -o user:12,pid,ppid,stat,args -C runuser,agent-app-linux-x86
+pkill -INT -x agent-app-linux
+sleep 3
+ps --no-headers -o user:12,pid,ppid,stat,args -C runuser,agent-app-linux-x86 || echo "runuser와 앱 모두 종료됨"
+ss -tln | grep 15034 || echo "15034 비어 있음"
+```
+
+두 확인 명령에 모두 `runuser와 앱 모두 종료됨`, `15034 비어 있음`이 나오면 `su - agent-admin`으로 바꿔 앱을 다시 실행한다.
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`ps -o user:12,pid,ppid,stat,args -C runuser,agent-app-linux-x86`**
+
+1. 구성 요소별 상세 분석
+   - `ps` (Process Status): 실행 중인 프로세스를 보여 준다
+   - `-o user:12,pid,ppid,stat,args` (Output): 보여 줄 항목을 고른다
+     - `user:12`: 실행한 계정. 12칸 너비로 보여 준다
+     - `pid`: Process ID. 프로세스 번호
+     - `ppid`: Parent Process ID. 부모 프로세스의 번호. 이 번호로 누가 누구를 실행했는지 이어 볼 수 있다
+     - `stat` (Status): 프로세스 상태. `S`는 기다리는 중, `s`는 세션의 시작 프로세스, `N`은 우선순위를 낮춘 프로세스, `Z`는 끝났지만 정리되지 않은 좀비 프로세스다
+     - `args` (Arguments): 실행한 명령 전체
+   - `-C runuser,agent-app-linux-x86` (Command): 쉼표로 나열한 이름의 프로세스만 찾는다
+2. 전체 동작
+   - 앱과 앱을 띄운 `runuser`가 누구의 계정으로 실행 중인지, 어떻게 이어져 있는지 확인한다. 컨테이너의 root는 `ss -tlnp`로 다른 계정의 프로세스 이름을 보지 못하므로(2.6) `ps`로 따로 확인한다.
+
+**`pkill -INT -x agent-app-linux`**
+
+1. 구성 요소별 상세 분석
+   - `pkill` (Process Kill): 조건에 맞는 프로세스를 찾아 신호를 보낸다
+   - `-INT` (Interrupt): 보낼 신호다. Ctrl+C를 누른 것과 같다
+   - `-x` (--exact): 이름이 정확히 같은 것만 찾는다. `runuser`는 이름이 다르므로 고르지 않는다
+   - `agent-app-linux`: 찾을 이름이다. 리눅스는 프로세스 이름을 15자까지만 기억하므로 뒤의 `-x86`을 뺀다
+2. 전체 동작
+   - 앱의 부모와 자식 프로세스에 정상 종료를 요청한다. 앱이 끝나면 `runuser`도 함께 끝난다.
+
+**`sleep 3`**
+
+1. 구성 요소별 상세 분석
+   - `sleep 3`: 3초 동안 기다린다
+2. 전체 동작
+   - 앱이 정리하고 포트를 닫을 시간을 준다. 시험에서는 2초 안에 포트가 비었다.
+
+**`ps --no-headers -o user:12,pid,ppid,stat,args -C runuser,agent-app-linux-x86 || echo "runuser와 앱 모두 종료됨"`**
+
+1. 구성 요소별 상세 분석
+   - `--no-headers`: 맨 위의 제목 줄(`USER PID ...`)을 출력하지 않는다. 남은 프로세스가 없으면 아무것도 출력되지 않는다
+   - `-o ...`, `-C ...`: 첫 번째 `ps`와 같다
+   - `||`: 앞 명령이 실패하면 뒤 명령을 실행한다. `ps`는 찾은 프로세스가 없으면 실패를 돌려준다
+   - `echo "runuser와 앱 모두 종료됨"`: 글자를 출력한다
+2. 전체 동작
+   - 앱뿐 아니라 앱을 띄운 `runuser`까지 남았는지 확인한다. 남은 것이 있으면 그 줄이, 모두 끝났으면 `runuser와 앱 모두 종료됨`이 나온다.
+
+**`ss -tln | grep 15034 || echo "15034 비어 있음"`**
+
+1. 구성 요소별 상세 분석
+   - `ss` (Socket Statistics): 열린 포트를 보여 준다
+   - `-t` (--tcp): TCP 포트를 본다
+   - `-l` (--listening): 접속을 기다리는 것만 본다
+   - `-n` (--numeric): 포트를 숫자로 보여 준다
+   - `grep 15034`: 15034가 들어 있는 줄만 출력한다
+   - `|| echo "15034 비어 있음"`: 찾은 줄이 없으면 이 글자를 출력한다
+2. 전체 동작
+   - 15034번을 쓰는 프로그램이 없는지 확인한다.
+
+</details>
+
+**결과**
+
+```text
+$ ps -o user:12,pid,ppid,stat,args -C runuser,agent-app-linux-x86
+USER             PID    PPID STAT COMMAND
+root            1142       1 S    runuser -l agent-admin -c          cd "$AGENT_HOME" &&         exec env --default-signal=INT,QUIT AGENT_KEY_PATH="$AGENT_HOME/api_keys" "$AGENT_HOME/agent-app-linux-x86"
+agent-admin     1143    1142 Ss   /home/agent-admin/agent-app/agent-app-linux-x86
+agent-admin     1145    1143 SN   /home/agent-admin/agent-app/agent-app-linux-x86
+
+$ pkill -INT -x agent-app-linux
+
+$ sleep 3
+
+$ ps --no-headers -o user:12,pid,ppid,stat,args -C runuser,agent-app-linux-x86 || echo "runuser와 앱 모두 종료됨"
+runuser와 앱 모두 종료됨
+
+$ ss -tln | grep 15034 || echo "15034 비어 있음"
+15034 비어 있음
+```
+
+- `runuser`(1142)가 앱의 부모(1143)를 실행했고, 앱의 부모가 자식(1145)을 실행했다. PPID를 따라가면 이어진 관계를 알 수 있다.
+- 앱에만 SIGINT를 보냈는데 3초 뒤에는 `runuser`까지 모두 없어졌다.
+- 앱은 없는데 `runuser`만 남는 경우는 비정상이다. 이때는 그 줄의 PID를 확인해 `kill PID`로 그 프로세스만 끈다. 시험에서는 이런 경우가 생기지 않았다.
+
+**SIGINT로 끝나지 않을 때**
+
+`pgrep`에 앱이 계속 나오면, 앱이 SIGINT를 무시하도록 실행된 것이다. `env --default-signal=INT,QUIT` 없이 `&`로 띄운 경우가 그렇다(7절). 이때는 SIGTERM으로 종료를 요청한다.
+
+```bash
+grep SigIgn /proc/$(pgrep -n -x agent-app-linux)/status
+pkill -TERM -x agent-app-linux
+sleep 3
+pgrep -l -x agent-app-linux || echo "앱 종료됨"
+```
+
+1. 구성 요소별 상세 분석
+   - `grep SigIgn /proc/번호/status`: 프로세스가 무시하는 신호의 목록(16진수)을 본다
+     - `$(pgrep -n -x agent-app-linux)`: 가장 나중에 시작된 앱 프로세스(자식)의 번호로 바꾼다
+     - 끝자리 `6`(이진수 `110`)은 SIGINT(2번)와 SIGQUIT(3번)를 무시한다는 뜻이다. `0`이면 무시하지 않는다
+   - `pkill -TERM -x agent-app-linux`: SIGTERM(Terminate)을 보낸다. `kill`의 기본 신호다. 셸은 `&`로 띄운 작업에 SIGINT와 SIGQUIT만 무시시키고 SIGTERM은 그대로 두므로 이 신호로는 끝난다
+2. 전체 동작
+   - SIGINT를 무시하고 있는지 확인하고, SIGTERM으로 앱을 끝낸 뒤 남은 프로세스가 없는지 본다.
+
+**결과** (`--default-signal` 없이 일부러 `&`로 띄운 앱)
+
+```text
+$ grep SigIgn /proc/$(pgrep -n -x agent-app-linux)/status
+SigIgn:	0000000001001006
+
+$ pkill -INT -x agent-app-linux
+
+$ sleep 3
+
+$ pgrep -l -x agent-app-linux || echo "앱 종료됨"
+531 agent-app-linux
+533 agent-app-linux
+
+$ pkill -TERM -x agent-app-linux
+
+$ sleep 3
+
+$ pgrep -l -x agent-app-linux || echo "앱 종료됨"
+앱 종료됨
+
+$ ss -tln | grep 15034 || echo "15034 비어 있음"
+15034 비어 있음
+```
+
+SIGINT를 보낸 뒤에도 두 프로세스(531, 533)가 남았고, SIGTERM을 보내자 모두 끝났다. 2.6의 설정 명령이나 `4_app.sh`로 띄운 앱은 `SigIgn`이 `0000000001001000`으로 끝자리가 `0`이므로 SIGINT로 끝난다.
+
+SIGTERM으로도 끝나지 않으면 마지막 방법으로 `pkill -KILL -x agent-app-linux`를 쓴다. SIGKILL은 앱이 정리할 기회 없이 즉시 끝내므로, 다른 방법이 안 될 때만 쓴다.
+
+**기존 앱을 다시 띄워 두려면**
+
+직접 실행을 마친 뒤에는 Ctrl+C로 앱을 끝내고, root에서 원래 방식으로 다시 띄운다.
+
+```bash
+/opt/agent-src/server/4_app.sh
+```
+
+`4_app.sh`는 2.6의 실행 명령을 담은 스크립트다. 앱이 이미 실행 중이면 아무것도 하지 않으므로 여러 번 실행해도 앱이 두 개가 되지 않는다.
+
+증거: [17_su.txt](docs/evidence/17_su.txt)의 [E], [F], [G]
+
+</details>
 
 **왜 시스템 환경 변수에는 폴더가 아니라 파일 경로를 적었나**
 
@@ -5158,6 +5341,9 @@ docker exec -it agent-server su - agent-admin
 | 증상 | 원인 | 조치 |
 |---|---|---|
 | 문서대로 설정해도 앱 부팅 실패 | 바이너리가 요구하는 키 경로·파일명이 다름 | 1.4 참고 |
+| `su agent-admin`으로 바꿔 앱을 실행하면 `[2/5]`에서 `Missing Env: AGENT_PORT`, `Missing Env: AGENT_UPLOAD_DIR`로 실패 | `-` 없는 `su`는 로그인 셸이 아니라 `/etc/profile.d/agent-app.sh`를 읽지 않음. root 셸에서 `export`한 `AGENT_HOME`만 넘어옴(`env \| grep ^AGENT_`로 확인) | `exit` 후 `su - agent-admin`으로 다시 로그인(2.6 "다른 창에서 su로 직접 실행하기") |
+| `su - agent-admin`으로 바꿔 앱을 실행하면 `[2/5]`에서 `Key Path Mismatch. Expected: /home/agent-admin/agent-app/api_keys`로 실패 | 시스템 환경 변수 `AGENT_KEY_PATH`는 과제 문서대로 키 파일(`t_secret.key`)을 가리키는데, 앱은 키 폴더를 요구함 | 실행하는 줄 앞에 `AGENT_KEY_PATH="$AGENT_HOME/api_keys"`를 붙여 앱에만 폴더 값을 넘김(1.4, 2.6) |
+| 다른 창에서 앱을 직접 실행하면 `[4/5]`에서 `Port 15034 is already in use.`로 실패 | `runuser`나 `start.sh`로 띄운 앱이 아직 15034번을 쓰고 있음(`ss -tlnp \| grep 15034`로 확인) | 화면으로 볼 필요가 없으면 끄지 않고 기존 앱의 출력을 본다(`start.sh`로 띄웠다면 호스트에서 `docker logs agent-server`). 직접 실행하려면 root에서 `pkill -INT -x agent-app-linux`로 앱에만 신호를 보낸다. 앱을 띄운 `runuser`는 앱이 끝나면 스스로 끝난다. `ps --no-headers -o user:12,pid,ppid,stat,args -C runuser,agent-app-linux-x86`로 `runuser`와 앱이 모두 없어졌는지, `ss -tln \| grep 15034`로 포트가 비었는지 확인한 뒤 다시 실행한다. SIGINT로 끝나지 않으면 `pkill -TERM -x agent-app-linux`(2.6 "앱이 이미 실행 중이라 `[4/5]`에서 실패할 때") |
 | Windows에서 빌드한 컨테이너에서 `start.sh`가 `/usr/bin/env: 'bash\r': No such file or directory`로 실패 | Windows용 git이 파일을 꺼낼 때 줄 끝을 CRLF로 바꾸고, 그 파일이 그대로 이미지에 복사됨 | `.gitattributes`로 줄 끝을 LF로 고정(1.6) |
 | 앱에 SIGINT를 보내도 종료되지 않음 | 셸이 백그라운드(`&`) 작업에 SIGINT 무시를 상속시킴(`/proc/PID/status`의 `SigIgn`으로 확인) | `env --default-signal=INT,QUIT`로 실행 |
 | 방화벽이 허용하는데도 외부에서 15034 접속이 세 번째부터 시간 초과 | 앱이 대기 중인 접속을 처리하지 않아 대기열(크기 1)이 가득 참. `ss -ltn`의 `Recv-Q`가 2로 남는 것으로 확인 | 앱 재시작(2.2) |
