@@ -8,7 +8,7 @@
 | **1. 수행 내역서** – 필수 증거자료 체크리스트 | 이 문서 [4절](#4-필수-증거자료-체크리스트) |
 | **2. 자동화 스크립트 소스코드** | [bin/monitor.sh](bin/monitor.sh), 설명은 [5절](#5-자동화-스크립트-소스코드) |
 
-보너스 스크립트는 [bin/report.sh](bin/report.sh)와 [bin/log_retention.sh](bin/log_retention.sh)이고, 참고 자료로 [과제 목표별 예상 질문과 답변](docs/예상질문_답변.md)이 있다.
+monitor.sh의 요구사항을 직접 확인하는 순서는 [9절](#9-monitorsh-요구사항-확인-방법)에 모았다. 보너스 스크립트는 [bin/report.sh](bin/report.sh)와 [bin/log_retention.sh](bin/log_retention.sh)이고, 참고 자료로 [과제 목표별 예상 질문과 답변](docs/예상질문_답변.md)이 있다.
 
 ## 1. 따라 하기 전에
 
@@ -5358,3 +5358,960 @@ docker exec -it agent-server su - agent-admin
 - 앱이 죽어도 자동으로 다시 띄우지 않는다. monitor.sh의 역할은 감지와 기록까지이며, 복구하려면 2.6의 실행 명령이나 1.3의 `4_app.sh`를 실행한다.
 - cron으로 실행할 때는 `[WARNING]` 문구가 저장되지 않고 알림도 가지 않는다. 수치는 `monitor.log`에 남는다(5.3).
 - 컨테이너를 재시작해도 방화벽, cron, 앱, sshd는 자동으로 켜지지 않는다(1.3).
+
+## 9. monitor.sh 요구사항 확인 방법
+
+monitor.sh의 요구사항을 하나씩 직접 확인하는 순서다. 설정 과정은 2.7~2.10에 있고, 이 절은 **이미 구성된 컨테이너에서 무엇을 실행하고 출력의 어디를 보면 되는지**만 모았다. 출력은 2026-12-21에 실제로 실행해 얻었다. 시각, PID, CPU·메모리 값은 실행할 때마다 다르다.
+
+| 번호 | 요구사항 | 확인 방법 | 정상이면 보이는 것 |
+|---|---|---|---|
+| 9.2 | 위치 `$AGENT_HOME/bin/monitor.sh`, 소유자 `agent-dev`, 그룹 `agent-core`, 권한 750 | `stat`으로 권한과 소유자를 본다 | `-rwxr-x--- 750 agent-dev:agent-core` |
+| 9.2 | 실행 계정 `agent-admin`이 `agent-core` 그룹에 속해 실행할 수 있음 | `id`로 그룹을 보고, 그룹 밖 계정으로 실행해 본다 | `agent-admin`에 `agent-core`가 있고, `agent-test`는 `Permission denied` |
+| 9.3 | 정상 상태에서 점검과 기록 | `agent-admin`으로 한 번 실행 | `[OK]` 3개, `[INFO] Log appended`, `exit=0` |
+| 9.4 | 프로세스가 없으면 `exit 1` | 없는 이름을 점검하게 한다 | `[FAIL]`, `[ERROR] ... is not running`, `exit=1` |
+| 9.5 | TCP 15034가 LISTEN이 아니면 `exit 1` | 아무도 쓰지 않는 포트를 점검하게 한다 | `[FAIL]`, `[ERROR] ... is not listening`, `exit=1` |
+| 9.6 | 방화벽이 꺼져 있으면 경고만 하고 계속 | 방화벽을 잠시 끄고 실행 | `[WARNING] firewall is not active`, `[INFO] Log appended`, `exit=0` |
+| 9.7 | CPU, 메모리, 디스크(루트 파티션 Used%) 수집 | 스크립트 값과 직접 확인한 값을 비교 | 디스크는 `df -P /`의 `Capacity`와 같고, 메모리는 `MemTotal`과 `MemAvailable`로 계산한 값과 같다 |
+| 9.8 | CPU>20, MEM>10, DISK_USED>80이면 경고만 | 기준을 0과 100으로 바꿔 실행 | 0이면 경고 3개와 `exit=0`, 100이면 경고 0개 |
+| 9.9 | 로그 파일과 형식 `[YYYY-MM-DD HH:MM:SS] PID:... CPU:..% MEM:..% DISK_USED:..%` | 정규식으로 형식이 다른 줄을 센다 | `0` |
+| 9.10 | 최대 10MB, 최대 10개 유지 | 시험 폴더에서 logrotate를 실행 | 10MB-1바이트는 그대로, 10MB는 회전, 여러 번 회전해도 10개 |
+| 9.11 | `agent-admin`의 crontab에 매분 실행으로 등록 | `crontab -l`과 cron 프로세스 확인 | `* * * * * .../monitor.sh`, `cron` 프로세스 |
+| 9.12 | 등록 후 1~2분 안에 새 줄이 자동으로 쌓임 | 2분 동안 줄 수의 변화를 본다 | 줄 수가 2 늘고, 마지막 줄의 시각이 매분 `:02` 근처 |
+
+### 9.1 확인 전 준비
+
+호스트(내 PC)의 터미널에서 컨테이너를 띄우고 구성한 뒤 안으로 들어간다. 이미 구성했다면 마지막 명령만 실행한다.
+
+```bash
+docker-compose up -d --build
+docker exec agent-server /opt/agent-src/server/start.sh
+docker exec -it agent-server bash
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`docker-compose up -d --build`**
+
+1. 구성 요소별 상세 분석
+   - `docker-compose`: `docker-compose.yml`에 적힌 대로 컨테이너를 만들고 관리한다
+   - `up`: 컨테이너를 만들고 시작한다
+   - `-d` (--detach): 화면을 붙잡지 않고 배경에서 실행한다
+   - `--build`: 시작하기 전에 `Dockerfile`로 이미지를 다시 만든다
+2. 전체 동작
+   - 작업 폴더의 파일로 이미지를 만들고 `agent-server` 컨테이너를 시작한다.
+
+**`docker exec agent-server /opt/agent-src/server/start.sh`**
+
+1. 구성 요소별 상세 분석
+   - `docker exec` (Execute): 실행 중인 컨테이너 안에서 명령을 실행한다
+   - `agent-server`: 명령을 실행할 컨테이너 이름이다
+   - `/opt/agent-src/server/start.sh`: 2절의 설정(계정, 권한, 방화벽, cron, 앱 실행)을 차례로 하는 스크립트다
+2. 전체 동작
+   - 컨테이너를 2절까지 구성한 상태로 만든다. 여러 번 실행해도 결과가 같다(1.3).
+
+**`docker exec -it agent-server bash`**
+
+1. 구성 요소별 상세 분석
+   - `-i` (--interactive): 키보드 입력을 컨테이너로 보낸다
+   - `-t` (--tty): 터미널 화면을 연결한다
+   - `bash`: 실행할 셸이다
+2. 전체 동작
+   - 컨테이너 안의 root 셸로 들어간다. 이 절의 명령은 모두 이 셸에서 실행한다. 프롬프트 끝이 `#`이면 root다.
+
+</details>
+
+Windows의 Git Bash에서 실행한다면 `docker exec` 앞에 `MSYS_NO_PATHCONV=1 `을 붙인다. 붙이지 않으면 Git Bash가 `/opt/...`를 Windows 경로로 바꿔 버린다.
+
+**확인 명령은 cron과 같은 조건으로 실행한다.** cron은 `agent-admin`으로 monitor.sh를 실행하므로, 아래에서도 root가 아니라 `su - agent-admin -c '...'`로 실행한다. root는 권한 검사를 받지 않아서 root로 성공해도 `agent-admin`이 실행할 수 있다는 증거가 되지 않는다.
+
+### 9.2 위치, 소유자, 권한
+
+**확인 명령**
+
+```bash
+ls -ld /home/agent-admin/agent-app/bin
+stat -c "%A %a %U:%G %n" /home/agent-admin/agent-app/bin/monitor.sh
+id agent-admin
+id agent-test
+su - agent-test -c '/home/agent-admin/agent-app/bin/monitor.sh; echo exit=$?'
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`ls -ld /home/agent-admin/agent-app/bin`**
+
+1. 구성 요소별 상세 분석
+   - `ls` (List): 파일과 폴더의 정보를 보여 준다
+   - `-l` (long): 권한, 소유자, 그룹, 크기, 시각을 함께 보여 준다
+   - `-d` (directory): 폴더 안의 내용이 아니라 폴더 자신의 정보를 보여 준다
+   - `/home/agent-admin/agent-app/bin`: `$AGENT_HOME/bin` 폴더다
+2. 전체 동작
+   - 스크립트가 들어 있는 폴더의 권한을 본다. 폴더에 `x` 권한이 없으면 안의 파일 권한이 맞아도 실행할 수 없다.
+
+**`stat -c "%A %a %U:%G %n" /home/agent-admin/agent-app/bin/monitor.sh`**
+
+1. 구성 요소별 상세 분석
+   - `stat` (Status): 파일의 상세 정보를 보여 준다
+   - `-c` (--format): 원하는 항목만 정한 형식으로 출력한다
+   - `%A`: 권한을 `rwx` 글자로 보여 준다
+   - `%a`: 권한을 숫자(8진수)로 보여 준다
+   - `%U:%G`: 소유자와 그룹의 이름이다
+   - `%n`: 파일 이름이다
+2. 전체 동작
+   - 요구사항의 세 값(소유자 `agent-dev`, 그룹 `agent-core`, 권한 `750`)을 한 줄로 보여 준다.
+
+**`id agent-admin`**, **`id agent-test`**
+
+1. 구성 요소별 상세 분석
+   - `id` (Identity): 계정의 번호(uid), 기본 그룹(gid), 속한 그룹 전체(groups)를 보여 준다
+   - `agent-admin`: cron으로 monitor.sh를 실행하는 계정이다
+   - `agent-test`: `agent-core`에 속하지 않은 비교용 계정이다
+2. 전체 동작
+   - 실행 계정이 `agent-core` 그룹에 속하는지, 비교용 계정은 속하지 않는지 본다.
+
+**`su - agent-test -c '/home/agent-admin/agent-app/bin/monitor.sh; echo exit=$?'`**
+
+1. 구성 요소별 상세 분석
+   - `su - agent-test`: `agent-test`로 로그인한 것처럼 바꾼다
+   - `-c '...'`: 따옴표 안의 명령만 실행하고 돌아온다
+   - `/home/agent-admin/agent-app/bin/monitor.sh`: `agent-test`에는 `$AGENT_HOME`이 없을 수 있어 전체 경로를 적었다
+   - `echo exit=$?`: 바로 앞 명령의 종료 코드를 출력한다
+2. 전체 동작
+   - 그룹 밖의 계정은 실행하지 못하는지 확인한다. 권한 750의 마지막 `0`(그 밖의 사용자 권한 없음)이 실제로 막는지 보는 시험이다.
+
+</details>
+
+**결과**
+
+```text
+$ ls -ld /home/agent-admin/agent-app/bin
+drwxr-x--- 2 agent-dev agent-core 4096 Dec 21 14:58 /home/agent-admin/agent-app/bin
+
+$ stat -c "%A %a %U:%G %n" /home/agent-admin/agent-app/bin/monitor.sh
+-rwxr-x--- 750 agent-dev:agent-core /home/agent-admin/agent-app/bin/monitor.sh
+
+$ id agent-admin
+uid=1000(agent-admin) gid=1002(agent-admin) groups=1002(agent-admin),1000(agent-common),1001(agent-core)
+
+$ id agent-test
+uid=1002(agent-test) gid=1004(agent-test) groups=1004(agent-test),1000(agent-common)
+
+$ su - agent-test -c '/home/agent-admin/agent-app/bin/monitor.sh; echo exit=$?'
+-bash: line 1: /home/agent-admin/agent-app/bin/monitor.sh: Permission denied
+exit=126
+```
+
+**확인할 내용**
+
+| 볼 곳 | 기대값 | 뜻 |
+|---|---|---|
+| `stat` 줄의 첫 칸 | `-rwxr-x---` | 소유자는 읽기·쓰기·실행, 그룹은 읽기·실행, 그 밖은 권한 없음 |
+| `stat` 줄의 둘째 칸 | `750` | 요구한 권한 숫자 |
+| `stat` 줄의 셋째 칸 | `agent-dev:agent-core` | 요구한 소유자와 그룹 |
+| `id agent-admin`의 `groups` | `1001(agent-core)` 포함 | 실행 계정이 그룹 권한(`r-x`)으로 실행할 수 있다 |
+| `agent-test`의 실행 결과 | `Permission denied`, `exit=126` | 그룹 밖 계정은 실행할 수 없다. 126은 "찾았지만 실행할 수 없음"을 뜻한다 |
+
+**판정:** 정상이다.
+
+### 9.3 정상 실행 → exit 0
+
+**확인 명령**
+
+```bash
+su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo exit=$?'
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`su - agent-admin -c '$AGENT_HOME/bin/monitor.sh; echo exit=$?'`**
+
+1. 구성 요소별 상세 분석
+   - `su - agent-admin`: cron과 같은 실행 계정으로 바꾼다. `-`가 있어야 `/etc/profile.d/`의 `AGENT_HOME` 등이 적용된다
+   - `-c '...'`: 따옴표 안의 명령만 실행하고 돌아온다
+   - `$AGENT_HOME/bin/monitor.sh`: 관제 스크립트다. 작은따옴표 안이라 `agent-admin`의 셸이 `$AGENT_HOME`을 바꾼다
+   - `;`: 앞 명령의 성공과 관계없이 다음 명령을 실행한다
+   - `echo exit=$?`: monitor.sh의 종료 코드를 출력한다. 0은 정상, 1은 치명적 이상이다
+2. 전체 동작
+   - 점검 → 수집 → 기록을 한 번 하고, 화면에는 나오지 않는 종료 코드까지 보여 준다.
+
+</details>
+
+**결과**
+
+```text
+====== SYSTEM MONITOR RESULT ======
+
+[HEALTH CHECK]
+Checking process 'agent-app-linux-x86'... [OK] (PID: 1299)
+Checking port 15034... [OK]
+Checking firewall... [OK] (active)
+
+[RESOURCE MONITORING]
+CPU Usage : 8.7%
+MEM Usage : 16.4%
+DISK Used : 1%
+
+[WARNING] MEM threshold exceeded (16.4% > 10%)
+
+====== STATISTICS REPORT ======
+[CPU]
+Average : 7.6%
+Maximum : 35.2% at 2026-12-21 18:51:02
+Minimum : 0.3% at 2026-12-21 14:06:03
+[Memory]
+Average : 16.2%
+Maximum : 18.1% at 2026-12-21 18:51:02
+Minimum : 13.0% at 2026-12-21 15:20:02
+[Disk]
+Average : 1.0%
+Maximum : 1.0% at 2026-12-21 13:24:02
+Minimum : 1.0% at 2026-12-21 13:24:02
+[Samples]
+Data Points: 488 samples
+Period     : 2026-12-21 13:24:02 ~ 2026-12-21 21:37:50
+
+[INFO] Log appended: /var/log/agent-app/monitor.log
+exit=0
+```
+
+**확인할 내용**
+
+| 볼 곳 | 기대값 | 뜻 |
+|---|---|---|
+| `Checking process` | `[OK] (PID: 숫자)` | 앱 프로세스를 찾았다 |
+| `Checking port 15034` | `[OK]` | 15034번이 LISTEN 상태다 |
+| `Checking firewall` | `[OK] (active)` | 방화벽이 켜져 있다 |
+| `[RESOURCE MONITORING]` | CPU, MEM, DISK 세 값 | 자원을 수집했다 |
+| `[INFO] Log appended` | `/var/log/agent-app/monitor.log` | 로그에 한 줄 기록했다 |
+| 마지막 줄 | `exit=0` | 정상 종료 |
+
+`[WARNING] MEM threshold exceeded`는 이상이 아니다. 컨테이너는 PC 전체의 메모리를 보는데 사용률이 기준 10%를 넘기 때문이며, 요구사항대로 경고만 하고 계속 실행했다. `STATISTICS REPORT`는 `report.sh`의 누적 통계다(3.1).
+
+**판정:** 정상이다.
+
+### 9.4 프로세스 이상 → exit 1
+
+앱을 끄지 않고 시험하기 위해, 이번 실행에서만 **없는 이름**을 점검하게 한다. monitor.sh는 `APP_NAME` 환경 변수가 있으면 그 이름을 점검한다.
+
+**확인 명령**
+
+```bash
+su - agent-admin -c 'APP_NAME=no-such-app $AGENT_HOME/bin/monitor.sh; echo exit=$?'
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`su - agent-admin -c 'APP_NAME=no-such-app $AGENT_HOME/bin/monitor.sh; echo exit=$?'`**
+
+1. 구성 요소별 상세 분석
+   - `APP_NAME=no-such-app`: 명령 바로 앞에 `이름=값`을 적으면 그 명령에만 환경 변수가 적용된다. 실행 중인 적 없는 이름을 넣었다
+   - `$AGENT_HOME/bin/monitor.sh`: 관제 스크립트다. 스크립트 안의 `APP_NAME="${APP_NAME:-agent-app-linux-x86}"`이 넘겨받은 값을 쓴다
+   - `echo exit=$?`: 종료 코드를 출력한다
+2. 전체 동작
+   - 프로세스가 없는 상황을 만들어, 스크립트가 바로 실패로 끝나는지 본다. 앱과 crontab은 건드리지 않는다.
+
+</details>
+
+**결과**
+
+```text
+====== SYSTEM MONITOR RESULT ======
+
+[HEALTH CHECK]
+Checking process 'no-such-app'... [FAIL]
+[2026-12-21 21:37:50] [ERROR] process 'no-such-app' is not running
+exit=1
+```
+
+**확인할 내용**
+
+| 볼 곳 | 기대값 | 뜻 |
+|---|---|---|
+| `Checking process` | `[FAIL]` | 프로세스를 찾지 못했다 |
+| `[ERROR]` 줄 | `is not running` | 실패 사유. stderr로 나오므로 cron에서는 `monitor_error.log`에 남는다 |
+| 포트·방화벽·자원 줄 | 없음 | 치명적 이상이라 다음 단계로 가지 않고 끝났다 |
+| 마지막 줄 | `exit=1` | 요구사항의 종료 코드 |
+
+실제로 앱을 꺼서 시험하는 방법은 2.8 확인 5에 있다. 그 방법은 앱을 다시 띄워야 하므로 마지막에 한다.
+
+**판정:** 정상이다.
+
+### 9.5 포트 이상 → exit 1
+
+프로세스는 그대로 두고, 이번 실행에서만 **아무도 쓰지 않는 15999번**을 점검하게 한다.
+
+**확인 명령**
+
+```bash
+su - agent-admin -c 'AGENT_PORT=15999 $AGENT_HOME/bin/monitor.sh; echo exit=$?'
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`su - agent-admin -c 'AGENT_PORT=15999 $AGENT_HOME/bin/monitor.sh; echo exit=$?'`**
+
+1. 구성 요소별 상세 분석
+   - `AGENT_PORT=15999`: 이번 실행에서만 점검할 포트를 15999로 바꾼다. `su -`가 읽는 `/etc/profile.d/`의 `AGENT_PORT=15034`보다 나중에 적용되므로 이 값이 쓰인다
+   - `$AGENT_HOME/bin/monitor.sh`: 관제 스크립트다. 스크립트는 `ss -H -ltn "sport = :포트"`로 LISTEN 상태인지 본다
+   - `echo exit=$?`: 종료 코드를 출력한다
+2. 전체 동작
+   - 프로세스는 있지만 포트가 열려 있지 않은 상황을 만들어, 프로세스 점검은 통과하고 포트 점검에서 실패하는지 본다.
+
+</details>
+
+**결과**
+
+```text
+====== SYSTEM MONITOR RESULT ======
+
+[HEALTH CHECK]
+Checking process 'agent-app-linux-x86'... [OK] (PID: 1299)
+Checking port 15999... [FAIL]
+[2026-12-21 21:37:50] [ERROR] TCP port 15999 is not listening
+exit=1
+```
+
+**확인할 내용**
+
+| 볼 곳 | 기대값 | 뜻 |
+|---|---|---|
+| `Checking process` | `[OK]` | 프로세스는 정상이다. 두 점검이 따로 동작함을 보여 준다 |
+| `Checking port` | `[FAIL]` | 포트가 LISTEN이 아니다 |
+| `[ERROR]` 줄 | `is not listening` | 실패 사유 |
+| 마지막 줄 | `exit=1` | 요구사항의 종료 코드 |
+
+**판정:** 정상이다.
+
+### 9.6 방화벽 비활성 → 경고만 하고 계속
+
+방화벽을 잠시 껐다가 **시험이 끝나면 반드시 다시 켠다.**
+
+**확인 명령**
+
+```bash
+ufw disable
+su - agent-admin -c '$AGENT_HOME/bin/monitor.sh | grep -E "firewall|WARNING|INFO"; echo exit=${PIPESTATUS[0]}'
+ufw --force enable
+ufw status | head -n 1
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`ufw disable`**
+
+1. 구성 요소별 상세 분석
+   - `ufw` (Uncomplicated Firewall): 방화벽 규칙을 관리한다
+   - `disable`: 방화벽을 끈다. 규칙은 지워지지 않는다
+2. 전체 동작
+   - 방화벽이 꺼진 상황을 만든다.
+
+**`su - agent-admin -c '$AGENT_HOME/bin/monitor.sh | grep -E "firewall|WARNING|INFO"; echo exit=${PIPESTATUS[0]}'`**
+
+1. 구성 요소별 상세 분석
+   - `$AGENT_HOME/bin/monitor.sh`: 관제 스크립트다. 방화벽 상태는 `sudo -n /usr/sbin/ufw status`로 읽는다. `agent-admin`은 sudoers 설정으로 이 명령만 비밀번호 없이 실행할 수 있다(2.7)
+   - `|` (파이프): 앞 명령의 출력을 뒤 명령의 입력으로 넘긴다
+   - `grep -E "firewall|WARNING|INFO"`: 세 단어 중 하나가 들어간 줄만 보여 준다. `-E`는 `|`를 "또는"으로 쓰는 확장 정규식이다
+   - `${PIPESTATUS[0]}`: 파이프의 첫 번째 명령(monitor.sh)의 종료 코드다. `$?`는 마지막 명령(grep)의 코드라서 쓰지 않았다
+2. 전체 동작
+   - 출력에서 필요한 줄만 골라, 경고 후에도 로그를 기록하고 정상 종료하는지 본다.
+
+**`ufw --force enable`**
+
+1. 구성 요소별 상세 분석
+   - `enable`: 방화벽을 켠다
+   - `--force`: "SSH 접속이 끊길 수 있다"는 확인 질문을 건너뛴다
+2. 전체 동작
+   - 시험 전 상태로 되돌린다.
+
+**`ufw status | head -n 1`**
+
+1. 구성 요소별 상세 분석
+   - `ufw status`: 방화벽 상태와 규칙을 보여 준다
+   - `head -n 1`: 첫 줄만 보여 준다
+2. 전체 동작
+   - 방화벽이 다시 켜졌는지 확인한다.
+
+</details>
+
+**결과**
+
+```text
+$ ufw disable
+Firewall stopped and disabled on system startup
+
+$ su - agent-admin -c '$AGENT_HOME/bin/monitor.sh | grep -E "firewall|WARNING|INFO"; echo exit=${PIPESTATUS[0]}'
+Checking firewall... [WARNING] firewall is not active
+[WARNING] MEM threshold exceeded (16.5% > 10%)
+[INFO] Log appended: /var/log/agent-app/monitor.log
+exit=0
+
+$ ufw --force enable
+Firewall is active and enabled on system startup
+
+$ ufw status | head -n 1
+Status: active
+```
+
+**확인할 내용**
+
+| 볼 곳 | 기대값 | 뜻 |
+|---|---|---|
+| `Checking firewall` | `[WARNING] firewall is not active` | 꺼진 것을 감지하고 경고했다 |
+| `[INFO] Log appended` | 있음 | 경고 후에도 멈추지 않고 기록까지 했다 |
+| `exit=` | `0` | 비치명적 항목이라 실패로 끝내지 않았다 |
+| 마지막 `ufw status` | `Status: active` | 시험 후 원래대로 되돌렸다 |
+
+**판정:** 정상이다.
+
+### 9.7 CPU, 메모리, 디스크 수집
+
+스크립트가 보여 준 값을 같은 시각에 직접 확인한 값과 비교한다.
+
+**확인 명령**
+
+```bash
+df -P /
+grep -E '^(MemTotal|MemAvailable):' /proc/meminfo
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`df -P /`**
+
+1. 구성 요소별 상세 분석
+   - `df` (Disk Free): 파일 시스템별 사용량을 보여 준다
+   - `-P` (--portability): 한 파일 시스템을 한 줄에 고정된 칸으로 출력한다. 장치 이름이 길어도 줄이 나뉘지 않아 스크립트가 읽기 쉽다
+   - `/`: 루트 파티션만 본다
+2. 전체 동작
+   - 요구사항의 "루트 파티션 Used%"를 보여 준다. monitor.sh도 이 출력의 `Capacity` 칸을 쓴다.
+
+**`grep -E '^(MemTotal|MemAvailable):' /proc/meminfo`**
+
+1. 구성 요소별 상세 분석
+   - `grep -E`: 확장 정규식으로 줄을 고른다
+   - `^(MemTotal|MemAvailable):`: 줄 맨 앞(`^`)이 `MemTotal:` 또는 `MemAvailable:`인 줄이다
+   - `/proc/meminfo`: 커널이 보여 주는 메모리 정보다
+2. 전체 동작
+   - 전체 메모리와 지금 쓸 수 있는 메모리를 본다. monitor.sh는 `(MemTotal - MemAvailable) / MemTotal × 100`으로 사용률을 계산한다.
+
+</details>
+
+**결과**
+
+```text
+$ df -P /
+Filesystem     1024-blocks    Used  Available Capacity Mounted on
+overlay         1055762868 1752796 1000306600       1% /
+
+$ grep -E '^(MemTotal|MemAvailable):' /proc/meminfo
+MemTotal:        6044936 kB
+MemAvailable:    5047796 kB
+```
+
+**확인할 내용**
+
+| 항목 | 직접 확인한 값 | 스크립트 값(9.6) | 계산 방법 |
+|---|---|---|---|
+| DISK_USED | `Capacity` 칸 `1%` | `DISK_USED:1%` | `df -P /`의 사용률 그대로 |
+| MEM | (6044936 − 5047796) ÷ 6044936 × 100 = 16.5% | `16.5%` | 쓸 수 있는 메모리를 뺀 나머지의 비율 |
+| CPU | 순간값이라 직접 비교하지 않는다 | 0~100 사이의 값 | `/proc/stat`을 1초 간격으로 두 번 읽어, 그사이 쉰 시간을 뺀 비율 |
+
+CPU 값은 1초 동안의 평균이라 실행할 때마다 다르다. 부하를 주면 값이 올라가는지 보는 시험은 2.8 확인 2에 있다.
+
+**판정:** 정상이다.
+
+### 9.8 임계값 경고 → 경고만 하고 계속
+
+평소 값으로는 MEM만 기준을 넘으므로, 이번 실행에서만 기준을 바꿔 세 항목을 모두 시험한다. monitor.sh는 `CPU_LIMIT`, `MEM_LIMIT`, `DISK_LIMIT` 환경 변수가 있으면 그 값을 기준으로 쓴다. 기본값은 요구사항대로 20, 10, 80이다.
+
+**확인 명령**
+
+```bash
+su - agent-admin -c 'CPU_LIMIT=0 MEM_LIMIT=0 DISK_LIMIT=0 $AGENT_HOME/bin/monitor.sh | grep WARNING; echo exit=${PIPESTATUS[0]}'
+su - agent-admin -c 'CPU_LIMIT=100 MEM_LIMIT=100 DISK_LIMIT=100 $AGENT_HOME/bin/monitor.sh | grep -c WARNING; echo exit=${PIPESTATUS[0]}'
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`su - agent-admin -c 'CPU_LIMIT=0 MEM_LIMIT=0 DISK_LIMIT=0 $AGENT_HOME/bin/monitor.sh | grep WARNING; echo exit=${PIPESTATUS[0]}'`**
+
+1. 구성 요소별 상세 분석
+   - `CPU_LIMIT=0 MEM_LIMIT=0 DISK_LIMIT=0`: 이번 실행에서만 세 기준을 0%로 낮춘다. 값이 0보다 크면 모두 경고가 나와야 한다
+   - `| grep WARNING`: 경고 줄만 보여 준다
+   - `${PIPESTATUS[0]}`: monitor.sh의 종료 코드다
+2. 전체 동작
+   - 세 항목이 모두 기준을 넘는 상황에서 각각 경고가 나오고, 그래도 정상 종료하는지 본다.
+
+**`su - agent-admin -c 'CPU_LIMIT=100 MEM_LIMIT=100 DISK_LIMIT=100 $AGENT_HOME/bin/monitor.sh | grep -c WARNING; echo exit=${PIPESTATUS[0]}'`**
+
+1. 구성 요소별 상세 분석
+   - `CPU_LIMIT=100 MEM_LIMIT=100 DISK_LIMIT=100`: 기준을 100%로 올린다. 사용률은 100%를 넘을 수 없으므로 경고가 나오면 안 된다
+   - `grep -c WARNING`: `-c`(--count)는 줄 대신 맞는 줄의 개수를 출력한다
+2. 전체 동작
+   - 기준을 넘지 않으면 경고하지 않는지 본다.
+
+</details>
+
+**결과**
+
+```text
+$ su - agent-admin -c 'CPU_LIMIT=0 MEM_LIMIT=0 DISK_LIMIT=0 $AGENT_HOME/bin/monitor.sh | grep WARNING; echo exit=${PIPESTATUS[0]}'
+[WARNING] CPU threshold exceeded (1.2% > 0%)
+[WARNING] MEM threshold exceeded (16.5% > 0%)
+[WARNING] DISK threshold exceeded (1% > 0%)
+exit=0
+
+$ su - agent-admin -c 'CPU_LIMIT=100 MEM_LIMIT=100 DISK_LIMIT=100 $AGENT_HOME/bin/monitor.sh | grep -c WARNING; echo exit=${PIPESTATUS[0]}'
+0
+exit=0
+```
+
+**확인할 내용**
+
+| 볼 곳 | 기대값 | 뜻 |
+|---|---|---|
+| 기준 0일 때 경고 줄 | CPU, MEM, DISK 3줄 | 세 항목을 각각 비교한다 |
+| 경고 줄의 괄호 | `(값% > 기준%)` | 어떤 값이 어떤 기준을 넘었는지 보여 준다 |
+| 기준 100일 때 개수 | `0` | 넘지 않으면 경고하지 않는다 |
+| 두 실행의 `exit=` | `0` | 경고는 실패가 아니다 |
+
+비교는 "초과"(`>`)다. 값이 기준과 같으면, 예를 들어 CPU가 정확히 20%이면 경고하지 않는다.
+
+**판정:** 정상이다.
+
+### 9.9 로그 파일과 형식
+
+**확인 명령**
+
+```bash
+tail -n 3 /var/log/agent-app/monitor.log
+grep -cvE '^\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\] PID:[0-9]+ CPU:[0-9.]+% MEM:[0-9.]+% DISK_USED:[0-9]+%$' /var/log/agent-app/monitor.log
+wc -l < /var/log/agent-app/monitor.log
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`tail -n 3 /var/log/agent-app/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `tail` (꼬리): 파일의 끝부분을 보여 준다
+   - `-n 3` (--lines): 마지막 3줄만 보여 준다
+   - `/var/log/agent-app/monitor.log`: 요구사항의 로그 파일이다
+2. 전체 동작
+   - 가장 최근의 기록을 눈으로 확인한다.
+
+**`grep -cvE '^\[...\] PID:[0-9]+ CPU:[0-9.]+% MEM:[0-9.]+% DISK_USED:[0-9]+%$' /var/log/agent-app/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `-c` (--count): 줄 대신 개수를 출력한다
+   - `-v` (--invert-match): 패턴에 **맞지 않는** 줄을 고른다
+   - `-E`: `{4}`, `+` 같은 확장 정규식을 쓴다
+   - `^` … `$`: 줄의 처음부터 끝까지 패턴과 똑같아야 한다. 앞뒤에 다른 글자가 붙으면 맞지 않는다
+   - `\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\]`: `[YYYY-MM-DD HH:MM:SS]`. `\[`는 대괄호 글자 자체를 뜻한다
+   - `PID:[0-9]+`: `PID:` 뒤에 숫자 하나 이상
+   - `CPU:[0-9.]+%`, `MEM:[0-9.]+%`: 소수점이 있을 수 있는 숫자와 `%`
+   - `DISK_USED:[0-9]+%`: 정수와 `%`
+2. 전체 동작
+   - 로그 전체에서 요구 형식과 다른 줄의 개수를 센다. 0이면 모든 줄이 형식에 맞다.
+
+**`wc -l < /var/log/agent-app/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `wc -l` (Word Count, lines): 줄 수를 센다
+   - `<`: 파일을 입력으로 넘긴다. 이렇게 하면 파일 이름 없이 숫자만 출력된다
+2. 전체 동작
+   - 검사한 줄이 몇 줄인지 본다. 0줄짜리 파일도 "맞지 않는 줄 0개"가 되므로 함께 확인한다.
+
+</details>
+
+**결과**
+
+```text
+$ tail -n 3 /var/log/agent-app/monitor.log
+[2026-12-21 21:38:04] PID:1299 CPU:8.0% MEM:16.5% DISK_USED:1%
+[2026-12-21 21:38:06] PID:1299 CPU:1.2% MEM:16.5% DISK_USED:1%
+[2026-12-21 21:38:07] PID:1299 CPU:9.1% MEM:16.5% DISK_USED:1%
+
+$ grep -cvE '^\[[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}\] PID:[0-9]+ CPU:[0-9.]+% MEM:[0-9.]+% DISK_USED:[0-9]+%$' /var/log/agent-app/monitor.log
+0
+
+$ wc -l < /var/log/agent-app/monitor.log
+492
+```
+
+**확인할 내용**
+
+| 볼 곳 | 기대값 | 뜻 |
+|---|---|---|
+| `tail` 출력 | `[날짜 시각] PID:숫자 CPU:값% MEM:값% DISK_USED:값%` | 요구 형식과 같다 |
+| `grep -cv` 출력 | `0` | 형식이 다른 줄이 하나도 없다 |
+| `wc -l` 출력 | 1 이상 | 검사할 줄이 실제로 있다 |
+
+로그에 `[WARNING]`이나 `[ERROR]` 같은 다른 줄은 섞이지 않는다. 경고와 오류는 화면(stderr 포함)에만 나오고, 로그에는 지표 한 줄만 쓴다.
+
+**판정:** 정상이다.
+
+### 9.10 최대 10MB, 최대 10개 유지
+
+실제 로그를 10MB로 채우면 원래 기록을 되돌리기 번거롭다. 그래서 **같은 설정을 경로만 바꿔** `/tmp/rot`에서 시험한다. 실제 로그 폴더에서 하는 방법은 2.9 확인 4에 있다.
+
+**먼저 설정을 확인한다.**
+
+```bash
+cat /etc/logrotate.d/agent-app
+cat /etc/cron.d/agent-logrotate
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`cat /etc/logrotate.d/agent-app`**
+
+1. 구성 요소별 상세 분석
+   - `cat` (Concatenate): 파일 내용을 그대로 출력한다
+   - `/etc/logrotate.d/agent-app`: 이 프로젝트의 로그 회전 설정이다
+2. 전체 동작
+   - 크기 기준(`size 10M`)과 보관 개수(`rotate 9`)를 확인한다.
+
+**`cat /etc/cron.d/agent-logrotate`**
+
+1. 구성 요소별 상세 분석
+   - `/etc/cron.d/agent-logrotate`: logrotate를 주기적으로 실행하는 시스템 cron 설정이다
+2. 전체 동작
+   - logrotate가 5분마다 실행되는지 확인한다.
+
+</details>
+
+```text
+$ cat /etc/logrotate.d/agent-app
+# logrotate-agent-app.conf - 로그 회전 설정
+#   2_cron.sh 가 /etc/logrotate.d/agent-app 에 설치하고, cron 이 5분마다 실행한다.
+#   회전은 "크기" 기준이다. 오래된 로그의 압축과 삭제(시간 기준)는 log_retention.sh 가 맡는다.
+
+# 두 로그에 공통으로 적용하는 설정
+#   su             로그 폴더는 그룹도 쓸 수 있어, root 대신 이 계정과 그룹의 권한으로 처리한다
+#   size 10M       10MB 를 넘으면 회전한다(날짜와 관계없이 크기로만 판단)
+#   rotate 9       회전된 파일을 9개까지 남긴다. 현재 파일을 더해 최대 10개다
+#   missingok      로그가 아직 없어도 오류로 처리하지 않는다
+#   notifempty     비어 있으면 회전하지 않는다
+#   nocompress     압축하지 않는다. report.sh 가 읽을 수 있고, 압축은 log_retention.sh 가 한다
+#   dateext, dateformat, extension
+#                  이름을 monitor.<날짜-시각>.log 로 만든다. 확장자가 .log 여야
+#                  log_retention.sh 의 *.log 대상에 포함된다
+
+# 관제 로그: 이름을 바꾸고 새 파일을 만든다.
+# monitor.sh 는 실행할 때마다 파일을 새로 열므로 다음 기록부터 새 파일에 쓴다.
+/var/log/agent-app/monitor.log {
+    su agent-admin agent-core
+    size 10M
+    rotate 9
+    missingok
+    notifempty
+    nocompress
+    dateext
+    dateformat .%Y%m%d-%H%M%S
+    extension .log
+    create 0660 agent-admin agent-core
+}
+
+# 앱 로그: 복사한 뒤 원본을 비운다(copytruncate).
+# 앱은 파일을 계속 열어 두므로 이름을 바꾸면 옛 파일에 계속 쓴다. 복사와 비우기 사이에
+# 기록된 줄은 유실될 수 있다.
+/var/log/agent-app/agent_app.log {
+    su agent-admin agent-core
+    size 10M
+    rotate 9
+    missingok
+    notifempty
+    nocompress
+    dateext
+    dateformat .%Y%m%d-%H%M%S
+    extension .log
+    copytruncate
+}
+
+$ cat /etc/cron.d/agent-logrotate
+*/5 * * * * root /usr/sbin/logrotate /etc/logrotate.d/agent-app 2>>/var/log/agent-app/monitor_error.log
+```
+
+`size 10M`은 10MB에 **이르면** 회전하고, `rotate 9`는 회전된 파일 9개에 현재 파일 1개를 더해 최대 10개를 남긴다.
+
+**시험 명령**
+
+```bash
+install -d -o agent-admin -g agent-core -m 2770 /tmp/rot
+sed 's#/var/log/agent-app#/tmp/rot#' /etc/logrotate.d/agent-app > /tmp/rot.conf
+truncate -s 10485759 /tmp/rot/monitor.log; chown agent-admin:agent-core /tmp/rot/monitor.log; chmod 660 /tmp/rot/monitor.log
+logrotate -s /tmp/rot.state /tmp/rot.conf; ls -l /tmp/rot
+truncate -s 10M /tmp/rot/monitor.log; logrotate -s /tmp/rot.state /tmp/rot.conf; ls -l /tmp/rot
+for i in $(seq 12); do truncate -s 10M /tmp/rot/monitor.log; sleep 1; logrotate -s /tmp/rot.state /tmp/rot.conf; done; ls /tmp/rot; ls /tmp/rot | wc -l
+rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`install -d -o agent-admin -g agent-core -m 2770 /tmp/rot`**
+
+1. 구성 요소별 상세 분석
+   - `install -d` (directory): 폴더를 만든다
+   - `-o agent-admin -g agent-core`: 소유자와 그룹을 실제 로그 폴더와 같게 한다
+   - `-m 2770`: 권한도 실제 로그 폴더와 같게 한다. 앞의 `2`는 setgid로, 안에 만든 파일이 폴더의 그룹을 물려받게 한다
+   - `/tmp/rot`: 시험용 폴더다
+2. 전체 동작
+   - 실제 로그 폴더와 같은 조건의 빈 폴더를 만든다. 설정의 `su agent-admin agent-core`가 이 조건에서 동작해야 하기 때문이다.
+
+**`sed 's#/var/log/agent-app#/tmp/rot#' /etc/logrotate.d/agent-app > /tmp/rot.conf`**
+
+1. 구성 요소별 상세 분석
+   - `sed` (Stream Editor): 글자를 바꿔 출력한다
+   - `s#찾을 것#바꿀 것#`: 처음 나오는 것을 바꾼다. 경로에 `/`가 있어 구분 기호로 `#`를 썼다
+   - `> /tmp/rot.conf`: 결과를 새 파일에 저장한다. 원래 설정은 바뀌지 않는다
+2. 전체 동작
+   - 경로만 시험 폴더로 바꾼, 내용이 같은 설정 파일을 만든다.
+
+**`truncate -s 10485759 /tmp/rot/monitor.log; chown agent-admin:agent-core /tmp/rot/monitor.log; chmod 660 /tmp/rot/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `truncate -s 10485759`: 파일을 정확히 10485759바이트(10MB보다 1바이트 작게)로 만든다. 없으면 새로 만든다
+   - `chown agent-admin:agent-core`: 소유자와 그룹을 실제 로그와 같게 한다
+   - `chmod 660`: 권한을 실제 로그와 같게 한다
+2. 전체 동작
+   - 기준 바로 아래 크기의 로그를 만든다.
+
+**`logrotate -s /tmp/rot.state /tmp/rot.conf; ls -l /tmp/rot`**
+
+1. 구성 요소별 상세 분석
+   - `logrotate`: 설정대로 로그를 회전한다
+   - `-s /tmp/rot.state` (--state): 마지막 회전 기록을 남길 파일이다. 실제 기록(`/var/lib/logrotate/status`)을 건드리지 않으려고 따로 지정했다
+   - `/tmp/rot.conf`: 시험용 설정이다
+   - `ls -l /tmp/rot`: 회전 뒤의 파일 목록과 크기를 보여 준다
+2. 전체 동작
+   - 10MB보다 작으면 회전하지 않는지 본다.
+
+**`truncate -s 10M /tmp/rot/monitor.log; logrotate -s /tmp/rot.state /tmp/rot.conf; ls -l /tmp/rot`**
+
+1. 구성 요소별 상세 분석
+   - `truncate -s 10M`: 파일을 정확히 10485760바이트(10 × 1024 × 1024)로 만든다
+2. 전체 동작
+   - 10MB가 되면 회전하는지 본다.
+
+**`for i in $(seq 12); do truncate -s 10M /tmp/rot/monitor.log; sleep 1; logrotate -s /tmp/rot.state /tmp/rot.conf; done; ls /tmp/rot; ls /tmp/rot | wc -l`**
+
+1. 구성 요소별 상세 분석
+   - `for i in $(seq 12); do ... done`: `seq 12`가 출력한 1~12를 하나씩 `i`에 넣고 사이의 명령을 12번 반복한다
+   - `sleep 1`: 1초 기다린다. 회전한 파일 이름에 초까지 들어가므로, 같은 초에 두 번 회전해 이름이 겹치지 않게 한다
+   - `ls /tmp/rot`: 파일 이름만 보여 준다
+   - `ls /tmp/rot | wc -l`: 파일 개수를 센다
+2. 전체 동작
+   - 앞의 1번과 합쳐 13번 회전시킨 뒤, 10개를 넘는 오래된 파일이 지워지는지 본다.
+
+**`rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state`**
+
+1. 구성 요소별 상세 분석
+   - `rm -r` (Remove, recursive): 폴더와 안의 내용까지 지운다
+2. 전체 동작
+   - 시험에 쓴 파일을 모두 지워 원래대로 되돌린다.
+
+</details>
+
+**결과**
+
+```text
+$ install -d -o agent-admin -g agent-core -m 2770 /tmp/rot
+
+$ sed 's#/var/log/agent-app#/tmp/rot#' /etc/logrotate.d/agent-app > /tmp/rot.conf
+
+$ truncate -s 10485759 /tmp/rot/monitor.log; chown agent-admin:agent-core /tmp/rot/monitor.log; chmod 660 /tmp/rot/monitor.log
+
+$ logrotate -s /tmp/rot.state /tmp/rot.conf; ls -l /tmp/rot
+total 0
+-rw-rw---- 1 agent-admin agent-core 10485759 Dec 21 21:38 monitor.log
+
+$ truncate -s 10M /tmp/rot/monitor.log; logrotate -s /tmp/rot.state /tmp/rot.conf; ls -l /tmp/rot
+total 0
+-rw-rw---- 1 agent-admin agent-core 10485760 Dec 21 21:38 monitor.20261221-213818.log
+-rw-rw---- 1 agent-admin agent-core        0 Dec 21 21:38 monitor.log
+
+$ for i in $(seq 12); do truncate -s 10M /tmp/rot/monitor.log; sleep 1; logrotate -s /tmp/rot.state /tmp/rot.conf; done; ls /tmp/rot; ls /tmp/rot | wc -l
+monitor.20261221-213822.log
+monitor.20261221-213823.log
+monitor.20261221-213824.log
+monitor.20261221-213825.log
+monitor.20261221-213826.log
+monitor.20261221-213827.log
+monitor.20261221-213828.log
+monitor.20261221-213829.log
+monitor.20261221-213830.log
+monitor.log
+10
+
+$ rm -r /tmp/rot /tmp/rot.conf /tmp/rot.state
+```
+
+**확인할 내용**
+
+| 단계 | 기대값 | 뜻 |
+|---|---|---|
+| 10485759바이트 | `monitor.log` 1개 그대로 | 10MB 미만이면 회전하지 않는다 |
+| 10485760바이트 | `monitor.날짜-시각.log`(10485760)와 빈 `monitor.log`(0) | 10MB가 되면 회전하고, 새 로그를 만든다 |
+| 새 `monitor.log`의 권한 | `-rw-rw---- agent-admin agent-core` | `create 0660 agent-admin agent-core`대로 만들어져 다음 실행에서 계속 기록할 수 있다 |
+| 13번 회전 후 개수 | `10` | 회전된 9개와 현재 1개. 가장 오래된 4개(`213818`과 그 뒤 3개)는 지워졌다 |
+
+logrotate는 5분마다 확인하므로 실제 로그는 그사이 10MB를 잠깐 넘을 수 있다. 관제 로그는 1분에 약 60바이트씩만 늘어 실제로 문제가 되지 않는다(8절).
+
+**판정:** 정상이다.
+
+### 9.11 crontab 매분 등록
+
+**확인 명령**
+
+```bash
+crontab -l -u agent-admin
+pgrep -a -x cron
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`crontab -l -u agent-admin`**
+
+1. 구성 요소별 상세 분석
+   - `crontab` (Cron Table): 계정별 예약 작업 목록을 관리한다
+   - `-l` (list): 등록된 내용을 보여 준다
+   - `-u agent-admin` (user): 볼 계정이다. root만 다른 계정의 crontab을 볼 수 있다
+2. 전체 동작
+   - `agent-admin`의 crontab에 monitor.sh가 매분 등록되어 있는지 본다.
+
+**`pgrep -a -x cron`**
+
+1. 구성 요소별 상세 분석
+   - `pgrep` (Process Grep): 이름으로 프로세스를 찾는다
+   - `-a` (--list-full): PID와 함께 실행 명령을 보여 준다
+   - `-x` (--exact): 이름이 정확히 `cron`인 것만 찾는다
+2. 전체 동작
+   - 예약 작업을 실행하는 cron 데몬이 떠 있는지 본다. 등록만 되어 있고 cron이 없으면 아무것도 실행되지 않는다.
+
+</details>
+
+**결과**
+
+```text
+$ crontab -l -u agent-admin
+SHELL=/bin/bash
+AGENT_HOME=/home/agent-admin/agent-app
+AGENT_PORT=15034
+AGENT_LOG_DIR=/var/log/agent-app
+# 매분 관제. 지표는 monitor.log 에, 실패 사유(stderr)는 monitor_error.log 에 남는다.
+* * * * * /home/agent-admin/agent-app/bin/monitor.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log
+# 매일 03:10 로그 보존 정책(보너스 2)
+10 3 * * * /home/agent-admin/agent-app/bin/log_retention.sh >/dev/null 2>>/var/log/agent-app/monitor_error.log
+
+$ pgrep -a -x cron
+275 cron
+```
+
+**확인할 내용**
+
+| 볼 곳 | 기대값 | 뜻 |
+|---|---|---|
+| 작업 줄의 앞 5칸 | `* * * * *` | 분, 시, 일, 월, 요일이 모두 `*`라 매분 실행한다 |
+| 작업 줄의 명령 | `/home/agent-admin/agent-app/bin/monitor.sh` | 요구한 스크립트다 |
+| 위쪽의 변수 줄 | `AGENT_HOME`, `AGENT_PORT`, `AGENT_LOG_DIR` | cron은 `/etc/profile.d/`를 읽지 않으므로 crontab에 직접 적었다 |
+| `>/dev/null 2>>...monitor_error.log` | 있음 | 화면 출력은 버리고, 실패 사유만 따로 남긴다 |
+| `pgrep` 출력 | `PID cron` | cron 데몬이 실행 중이다 |
+
+**판정:** 정상이다.
+
+### 9.12 1~2분 안에 자동 기록
+
+직접 실행하지 않고 2분을 기다려 cron이 남긴 줄만 본다.
+
+**확인 명령**
+
+```bash
+date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
+sleep 120
+date '+%F %T'; wc -l < /var/log/agent-app/monitor.log; tail -n 2 /var/log/agent-app/monitor.log
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`date '+%F %T'; wc -l < /var/log/agent-app/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `date '+%F %T'`: 지금 시각을 `YYYY-MM-DD HH:MM:SS`로 출력한다. `%F`는 날짜, `%T`는 시각이다
+   - `wc -l <`: 로그의 줄 수를 숫자만 출력한다
+2. 전체 동작
+   - 기다리기 전의 시각과 줄 수를 기록한다.
+
+**`sleep 120`**
+
+1. 구성 요소별 상세 분석
+   - `sleep` (잠자기): 지정한 초만큼 기다린다
+   - `120`: 2분이다
+2. 전체 동작
+   - 그사이 cron이 매분 0초에 monitor.sh를 실행하도록 기다린다.
+
+**`date '+%F %T'; wc -l < /var/log/agent-app/monitor.log; tail -n 2 /var/log/agent-app/monitor.log`**
+
+1. 구성 요소별 상세 분석
+   - `tail -n 2`: 마지막 2줄을 보여 준다
+2. 전체 동작
+   - 2분 뒤의 줄 수와 새로 생긴 줄의 시각을 본다.
+
+</details>
+
+**결과**
+
+```text
+$ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log
+2026-12-21 21:38:38
+492
+
+$ sleep 120
+
+$ date '+%F %T'; wc -l < /var/log/agent-app/monitor.log; tail -n 2 /var/log/agent-app/monitor.log
+2026-12-21 21:40:38
+494
+[2026-12-21 21:39:02] PID:1299 CPU:8.7% MEM:16.7% DISK_USED:1%
+[2026-12-21 21:40:02] PID:1299 CPU:10.7% MEM:16.5% DISK_USED:1%
+```
+
+**확인할 내용**
+
+| 볼 곳 | 기대값 | 뜻 |
+|---|---|---|
+| 줄 수 | 492 → 494 | 2분 동안 2줄이 늘었다 |
+| 새 줄의 시각 | `21:39:02`, `21:40:02` | 기다리는 동안 직접 실행하지 않았으므로 cron이 남긴 줄이다. 정확히 1분 간격이다 |
+| 시각의 초 | `:02` | cron이 매분 0초에 시작하고, CPU를 1초 동안 재고 기록하기까지 약 2초 걸린다 |
+
+새 줄이 생기지 않으면 `cat /var/log/agent-app/monitor_error.log`로 실패 사유를 보고, `pgrep -x cron`으로 cron이 떠 있는지 확인한다. 컨테이너를 재시작하면 cron이 자동으로 켜지지 않는다(1.3).
+
+**판정:** 정상이다.
+
+### 9.13 최종 점검표
+
+| 요구사항 | 확인 | 결과 |
+|---|---|---|
+| `$AGENT_HOME/bin/monitor.sh`, `agent-dev:agent-core`, 750 | 9.2 | ✅ |
+| 실행 계정 `agent-admin`이 `agent-core`에 속함 | 9.2 | ✅ |
+| 프로세스 이상 시 `exit 1` | 9.4 | ✅ |
+| TCP 15034 LISTEN 아니면 `exit 1` | 9.5 | ✅ |
+| 방화벽 비활성 시 경고 후 계속 | 9.6 | ✅ |
+| CPU, 메모리, 디스크 Used% 수집 | 9.7 | ✅ |
+| CPU>20, MEM>10, DISK_USED>80 경고 후 계속 | 9.8 | ✅ |
+| `/var/log/agent-app/monitor.log`에 정해진 형식으로 기록 | 9.9 | ✅ |
+| 최대 10MB, 최대 10개 유지 | 9.10 | ✅ |
+| `agent-admin` crontab에 매분 등록 | 9.11 | ✅ |
+| 1~2분 안에 자동으로 새 줄 추가 | 9.12 | ✅ |
