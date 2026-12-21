@@ -41,7 +41,7 @@
 
 ### 1.2 컨테이너 준비
 
-저장소를 받아 이미지를 빌드하고 컨테이너를 시작한 뒤, root로 들어간다.
+저장소를 받아 이미지를 빌드하고 컨테이너를 시작한 뒤, root로 들어간다. Windows에서 받을 때 줄 끝이 결과에 영향을 주는 이유는 1.6에 정리했다.
 
 <details>
 <summary><b>📂 저장소를 받아 컨테이너에 들어가기</b></summary>
@@ -428,6 +428,149 @@ docker exec agent-server /opt/agent-src/server/start.sh
 | `wc` | Word Count | 2.5 환경 변수와 키 파일 |
 
 </details>
+
+### 1.6 Windows와 macOS에서 같은 결과로 빌드하기
+
+이 저장소는 Windows와 macOS 어디서 받아 빌드해도 같은 이미지가 만들어지도록 `.gitattributes`로 줄 끝을 LF로 고정했다. 이 설정이 없으면 Windows에서 빌드한 컨테이너는 `start.sh`부터 실행되지 않는다.
+
+<details>
+<summary><b>📂 Windows에서 빌드하면 왜 실패했나</b></summary>
+
+**증상** (`.gitattributes`가 없을 때 Windows에서 받아 빌드한 컨테이너)
+
+```text
+$ docker exec agent-server /opt/agent-src/server/start.sh
+/usr/bin/env: 'bash\r': No such file or directory
+```
+
+**원인: 운영체제마다 줄 끝 글자가 다르다**
+
+| 운영체제 | 줄 끝 | 글자 |
+|---|---|---|
+| 리눅스, macOS | LF (Line Feed) | `\n` 한 글자 |
+| Windows | CRLF (Carriage Return + Line Feed) | `\r\n` 두 글자 |
+
+1. **Windows용 git은 설치할 때 기본으로 `core.autocrlf=true`가 켜진다.** 저장소 안에는 LF로 저장되어 있어도, 파일을 꺼낼 때(clone, checkout) 줄 끝을 CRLF로 바꾼다. Windows 편집기에서 보기 좋게 하려는 설정이다.
+2. **`docker-compose up --build`는 git 저장소가 아니라 작업 폴더의 파일을 이미지에 복사한다.** 그래서 CRLF로 바뀐 스크립트가 그대로 리눅스 컨테이너에 들어간다.
+3. **리눅스는 `\r`을 줄 끝이 아니라 보통 글자로 읽는다.** 스크립트 첫 줄 `#!/usr/bin/env bash`가 실제로는 `#!/usr/bin/env bash\r`이 되고, 리눅스는 이름이 `bash\r`인 프로그램을 찾다가 실패한다. 첫 줄을 넘기더라도 `cd /tmp\r`처럼 줄마다 `\r`이 붙어 명령과 설정이 어긋난다.
+
+macOS의 git은 기본으로 줄 끝을 바꾸지 않아 LF 그대로 꺼낸다. 그래서 같은 저장소가 macOS에서는 되고 Windows에서는 안 됐다.
+
+**확인** (같은 저장소를 Windows 설정 `core.autocrlf=true`로 꺼낸 뒤, `server/start.sh`의 첫 줄을 `od -c`로 한 글자씩 본 결과)
+
+```text
+.gitattributes 없음:  # ! / u s r / b i n / e n v   b a s h \r \n
+.gitattributes 있음:  # ! / u s r / b i n / e n v   b a s h \n
+```
+
+</details>
+
+<details>
+<summary><b>📂 해결: .gitattributes로 줄 끝 고정</b></summary>
+
+**설정 파일** (`.gitattributes`, 저장소 최상위)
+
+```text
+* text=auto eol=lf
+app/agent-app-linux-x86 binary
+```
+
+1. 구성 요소별 상세 분석
+   - `.gitattributes`: git이 파일을 저장하고 꺼낼 때의 규칙을 적는 파일이다. 저장소에 함께 올라가므로 받는 사람 모두에게 같은 규칙이 적용된다
+   - `*`: 모든 파일에 적용한다
+   - `text=auto`: git이 글자 파일인지 스스로 판단해, 글자 파일만 줄 끝을 처리한다
+   - `eol=lf` (End Of Line): 어느 운영체제에서 꺼내도 줄 끝을 LF로 둔다. 각자의 `core.autocrlf` 설정보다 우선한다
+   - `app/agent-app-linux-x86 binary`: 제공 앱은 실행 파일이므로 줄 끝 변환을 포함해 내용을 절대 바꾸지 않는다
+2. 전체 동작
+   - Windows에서 받아도 macOS와 똑같이 LF로 꺼내지므로, 두 곳에서 빌드한 이미지의 스크립트가 같아진다.
+
+`git config --global core.autocrlf false`처럼 각자의 git 설정을 바꿔도 해결된다. 하지만 받는 사람마다 직접 설정해야 하고, 잊으면 다시 실패한다. `.gitattributes`는 저장소에 들어 있어 따로 할 일이 없다.
+
+실행 권한도 운영체제마다 다르게 남는 부분이다. Windows의 파일 시스템은 리눅스의 실행 권한을 기록하지 않는다. 이 차이는 이미 맞춰 두었다. `server/`의 스크립트는 Dockerfile의 `chmod 755`로, `bin/`과 앱은 설치할 때 `install -m`으로 권한을 정하므로 어디서 빌드해도 같다.
+
+**이미 받아 둔 폴더를 고치는 방법**
+
+`.gitattributes`가 생기기 전에 Windows에서 받은 폴더는 이미 CRLF로 꺼내져 있다. git은 바뀌지 않은 파일을 다시 꺼내지 않으므로 직접 다시 꺼내야 한다. 가장 간단한 방법은 새로 `git clone`하는 것이다. 받아 둔 폴더를 그대로 쓰려면 다음을 실행한다.
+
+```bash
+git status
+git rm --cached -r -q .
+git reset --hard
+docker-compose up -d --build --force-recreate
+```
+
+1. 구성 요소별 상세 분석
+   - `git status`: 고친 파일이 없는지 먼저 확인한다. 다음 두 명령은 커밋하지 않은 수정 내용을 지운다
+   - `git rm --cached -r -q .`: 작업 폴더의 파일은 두고 git의 기록(index)에서만 모든 파일을 뺀다
+     - `--cached`: 작업 폴더의 파일은 지우지 않는다
+     - `-r` (Recursive): 하위 폴더까지 처리한다
+     - `-q` (Quiet): 처리한 파일 목록을 출력하지 않는다
+   - `git reset --hard`: 마지막 커밋의 상태로 기록과 작업 폴더를 다시 맞춘다. 이때 모든 파일을 `.gitattributes` 규칙대로 새로 꺼낸다
+   - `docker-compose up -d --build --force-recreate`: LF가 된 파일로 이미지를 다시 빌드하고, 컨테이너도 새로 만든다. 새 컨테이너이므로 2절의 설정을 다시 해야 한다
+2. 전체 동작
+   - 작업 폴더의 글자 파일이 모두 LF로 바뀐 뒤 이미지를 다시 만든다.
+
+**편집기 설정**
+
+`.gitattributes`는 git이 파일을 꺼낼 때만 적용된다. Windows 편집기가 저장하면서 줄 끝을 CRLF로 바꾸면, 작업 폴더의 그 파일은 다시 CRLF가 되어 빌드에 들어간다. 커밋할 때 git이 LF로 고쳐 저장하더라도 작업 폴더의 파일은 그대로다. VS Code에서는 오른쪽 아래 상태 표시줄이 `LF`인지 확인하고, `CRLF`라면 눌러서 `LF`로 바꾼 뒤 저장한다.
+
+</details>
+
+<details>
+<summary><b>📂 확인 방법과 결과</b></summary>
+
+**확인 명령**
+
+```bash
+git ls-files --eol server/start.sh bin/monitor.sh app/agent-app-linux-x86
+docker exec agent-server bash -c 'grep -rl $'"'"'\r'"'"' /opt/agent-src/server /opt/agent-src/bin || echo "CR 없음"'
+```
+
+1. 구성 요소별 상세 분석
+   - `git ls-files --eol`: 파일마다 저장소(`i/`)와 작업 폴더(`w/`)의 줄 끝을 보여 준다. 첫 명령은 호스트의 저장소 폴더에서 실행한다
+   - `grep -rl $'\r' 폴더`: 폴더 아래에서 `\r`이 들어 있는 파일의 이름만 출력한다
+     - `-r` (Recursive): 하위 폴더까지 찾는다
+     - `-l` (Files with matches): 찾은 줄 대신 파일 이름만 출력한다
+     - `$'\r'`: bash가 `\r`을 실제 CR 글자 하나로 바꿔 넘긴다. 바깥의 작은따옴표 안에 넣으려고 `'"'"'`로 감쌌다
+   - `|| echo "CR 없음"`: 찾은 파일이 없어 `grep`이 실패하면 `CR 없음`을 출력한다
+2. 전체 동작
+   - 저장소 폴더와 이미지 안의 스크립트 모두 줄 끝이 LF인지 확인한다.
+
+**결과** (Windows에서 빌드)
+
+```text
+$ git ls-files --eol server/start.sh bin/monitor.sh app/agent-app-linux-x86
+i/-text w/-text attr/-text            	app/agent-app-linux-x86
+i/lf    w/lf    attr/text=auto eol=lf 	bin/monitor.sh
+i/lf    w/lf    attr/text=auto eol=lf 	server/start.sh
+
+$ docker exec agent-server bash -c 'grep -rl $'"'"'\r'"'"' /opt/agent-src/server /opt/agent-src/bin || echo "CR 없음"'
+CR 없음
+
+$ docker exec agent-server /opt/agent-src/server/start.sh
+[1/4] 계정, 권한, 방화벽 설정
+Default incoming policy changed to 'deny'
+(be sure to update your rules accordingly)
+Default outgoing policy changed to 'allow'
+(be sure to update your rules accordingly)
+Rules updated
+Rules updated (v6)
+Rules updated
+Rules updated (v6)
+Firewall is active and enabled on system startup
+[2/4] logrotate 설정, crontab 등록, cron 실행
+[3/4] SSH 설정, sshd 실행
+[4/4] agent-app-linux-x86 실행
+[INFO] 완료: 앱의 시작 과정은 호스트에서 docker logs agent-server 로 확인한다
+```
+
+- `w/lf`: 작업 폴더의 파일이 LF다. `w/crlf`라면 위의 "이미 받아 둔 폴더를 고치는 방법"을 실행한다.
+- `attr/text=auto eol=lf`: `.gitattributes`의 규칙이 적용되었다는 뜻이다.
+- `-text`: 앱은 글자 파일이 아니므로 줄 끝을 처리하지 않는다.
+
+</details>
+
+**판정: 정상.** Windows에서 빌드한 이미지 안의 스크립트에 `\r`이 없고 `start.sh`가 끝까지 실행된다. macOS는 원래 LF로 꺼내므로 결과가 같다.
 
 ## 2. 수행 내역
 
@@ -2199,6 +2342,114 @@ agent-admin      360     358 /home/agent-admin/agent-app/agent-app-linux-x86
 </details>
 
 **판정: 정상.** 5단계가 모두 `[OK]`이고 `Agent READY`가 나왔다. 실행 계정은 `agent-admin`이고 `0.0.0.0:15034`에서 LISTEN 중이다. 증거: [05_app.txt](docs/evidence/05_app.txt)
+
+<details>
+<summary><b>📂 다른 창에서 su로 직접 실행하기</b> (선택)</summary>
+
+위의 설정 명령은 root가 `runuser`로 앱을 백그라운드로 띄운다. 새 터미널 창에서 `agent-admin`으로 바꿔 앱을 눈앞에서(포그라운드로) 직접 실행해 볼 수도 있다. 이때 `runuser` 명령이 대신해 주던 두 가지를 직접 해야 한다.
+
+1. **로그인 셸로 바꾸기.** `runuser -l`의 `-l`이 하던 일이다. `su`에 `-`를 붙이면 된다.
+2. **키 경로를 폴더로 바꾸기.** `env AGENT_KEY_PATH=...`가 하던 일이다. 실행하는 줄 앞에 직접 붙인다.
+
+**실행 명령** (컨테이너 안의 root에서)
+
+```bash
+pkill -INT -f agent-app-linux-x86
+su - agent-admin
+cd "$AGENT_HOME"
+AGENT_KEY_PATH="$AGENT_HOME/api_keys" ./agent-app-linux-x86
+```
+
+<details>
+<summary><b>명령어 상세 설명</b> (눌러서 펼치기)</summary>
+
+**`pkill -INT -f agent-app-linux-x86`**
+
+1. 구성 요소별 상세 분석
+   - `pkill` (Process Kill): 이름이나 명령 줄로 프로세스를 찾아 신호를 보낸다
+   - `-INT`: SIGINT(Ctrl+C와 같은 신호)를 보낸다. 앱이 스스로 정리하고 끝난다
+   - `-f` (--full): 프로세스 이름이 아니라 실행한 명령 줄 전체에서 찾는다. 프로세스 이름은 15자(`agent-app-linux`)에서 잘리기 때문이다
+   - `agent-app-linux-x86`: 찾을 글자다
+2. 전체 동작
+   - 이미 실행 중인 앱을 끈다. 끄지 않으면 15034번을 이미 쓰고 있어 새로 실행한 앱이 `[4/5]`에서 실패한다.
+
+**`su - agent-admin`**
+
+1. 구성 요소별 상세 분석
+   - `su` (Substitute User): 다른 계정으로 바꾼다. root에서 실행하면 비밀번호를 묻지 않는다
+   - `-` (--login): 그 계정으로 새로 로그인한 것처럼 환경을 준비한다. 그래야 `/etc/profile.d/`의 환경 변수가 적용된다
+   - `agent-admin`: 바꿀 계정이다
+2. 전체 동작
+   - `agent-admin`의 로그인 셸을 연다. 프롬프트가 `agent-admin@agent-server:~$`로 바뀐다. 끝낼 때는 `exit`로 root로 돌아간다.
+
+**`AGENT_KEY_PATH="$AGENT_HOME/api_keys" ./agent-app-linux-x86`**
+
+1. 구성 요소별 상세 분석
+   - `AGENT_KEY_PATH="$AGENT_HOME/api_keys"`: 명령 앞에 `이름=값`을 붙이면 그 명령 하나에만 그 값이 전달된다. 셸의 `AGENT_KEY_PATH`는 바뀌지 않는다
+   - `./agent-app-linux-x86`: 현재 폴더의 앱을 실행한다
+2. 전체 동작
+   - 앱만 키 폴더의 경로를 받아 실행된다. 화면에 부트 5단계와 `Agent READY`가 바로 나온다. Ctrl+C로 끝낸다. 창에 묶여 실행되므로 이 창을 닫으면 앱도 함께 종료될 수 있다. 계속 띄워 둘 앱은 위의 설정 명령이나 `start.sh`로 실행한다.
+   - `env --default-signal=INT,QUIT`는 붙이지 않아도 된다. 이 옵션은 `&`로 띄운 백그라운드 작업이 SIGINT 무시를 물려받는 문제를 막는 것인데(7절), 여기서는 포그라운드로 실행하기 때문이다.
+
+</details>
+
+**`su agent-admin`과 `su - agent-admin`의 차이**
+
+| 항목 | `su agent-admin` | `su - agent-admin` |
+|---|---|---|
+| 셸 종류 | 일반 셸(로그인 셸 아님) | 로그인 셸 |
+| `/etc/profile.d/agent-app.sh` | **읽지 않음** | 읽음 |
+| `AGENT_*` 환경 변수 | root 셸에 있던 값만 그대로 넘어옴(아래 [A]에서는 `AGENT_HOME`만) | 5개 모두 2.5의 값 |
+| 시작 폴더 | root가 있던 곳 그대로(`/root`) | `agent-admin`의 홈(`/home/agent-admin`) |
+| 앱 실행 결과 | `[2/5]`에서 `Missing Env`로 실패 | 키 경로를 폴더로 바꾸면 성공 |
+
+`-` 없는 `su`는 계정만 바꾸고 root가 쓰던 환경을 거의 그대로 이어받는다. 그래서 로그인할 때만 읽는 `/etc/profile.d/`가 적용되지 않는다. root 셸에 `AGENT_HOME`이 있었던 것은 작업 준비(1.2)에서 직접 `export`했기 때문이고, 나머지 변수는 없다. `runuser -l`, `su -`, SSH 로그인은 모두 로그인 셸이라 `/etc/profile.d/`를 읽는다. 로그인 셸이 아닌 cron은 읽지 않아 crontab에 값을 따로 적었다(2.10).
+
+**결과** (대화형 창 대신 `su -c`로 같은 명령을 실행하고, `timeout`으로 몇 초 뒤 끝냈다)
+
+```text
+[A] su agent-admin (키 경로는 폴더로 지정)
+[2/5] Verifying Environment Variables     [FAIL]
+   >>> Missing Env: AGENT_PORT
+   >>> Missing Env: AGENT_UPLOAD_DIR
+
+[B] su - agent-admin, 키 경로를 바꾸지 않음
+[2/5] Verifying Environment Variables     [FAIL]
+   >>> Key Path Mismatch. Expected: /home/agent-admin/agent-app/api_keys
+
+[C] su - agent-admin, 키 경로를 폴더로 지정 (위의 실행 명령)
+[2/5] Verifying Environment Variables     [OK]
+[3/5] Checking Required Files             [OK]
+   ... Verified 'secret.key' with correct key string.
+[4/5] Checking Port Availability          [OK]
+[5/5] Verifying Log Permission            [OK]
+All Boot Checks Passed!
+Agent READY
+
+[D] 앱이 이미 실행 중일 때 [C]를 실행
+[4/5] Checking Port Availability          [FAIL]
+   >>> Port 15034 is already in use.
+```
+
+| 실패 단계와 메시지 | 원인 | 해결 |
+|---|---|---|
+| `[2/5]` `Missing Env` | `-` 없이 `su`를 실행함 | `exit` 후 `su - agent-admin`으로 다시 로그인 |
+| `[2/5]` `Key Path Mismatch` | `AGENT_KEY_PATH`를 바꾸지 않고 실행함 | 실행하는 줄 앞에 `AGENT_KEY_PATH="$AGENT_HOME/api_keys"`를 붙임 |
+| `[4/5]` `Port 15034 is already in use` | `runuser`나 `start.sh`로 띄운 앱이 아직 실행 중 | root에서 `pkill -INT -f agent-app-linux-x86` 후 다시 실행 |
+
+**왜 시스템 환경 변수에는 폴더가 아니라 파일 경로를 적었나**
+
+앱은 폴더만 받으면 되므로 `/etc/profile.d/`에 처음부터 `AGENT_KEY_PATH=$AGENT_HOME/api_keys`라고 적으면 덮어쓸 필요가 없다. 그래도 파일 경로를 적은 이유는 다음과 같다.
+
+- **과제 문서가 정한 값이 파일 경로다.** 환경 변수 설정은 과제의 요구사항이고, 문서는 `AGENT_KEY_PATH=$AGENT_HOME/api_keys/t_secret.key`를 요구한다. `/etc/profile.d/agent-app.sh`는 채점자가 문서와 비교해 볼 설정이므로 문서의 값을 그대로 둔다.
+- **앱의 요구는 앱을 실행하는 곳에서만 맞춘다.** 폴더를 요구하는 것은 제공된 앱 하나의 사정이다(1.4). 그래서 시스템 값은 건드리지 않고, 앱 프로세스에만 폴더 값을 넘긴다. 이렇게 하면 문서와 다른 부분이 실행 명령 한 줄로 모인다.
+- **시스템 값이 실제 파일을 가리킨다.** `t_secret.key`를 실제로 만들어 두었으므로 `ls -l "$AGENT_KEY_PATH"`처럼 시스템 값으로 확인하면 키 파일이 나온다. 앱이 찾는 이름 `secret.key`는 이 파일을 가리키는 링크다(2.5).
+
+반대로 시스템 값을 폴더로 바꾸고 키 파일 이름도 `secret.key`로 바꾸면, 링크와 실행할 때의 덮어쓰기가 모두 필요 없어진다. 대신 과제 문서와 두 군데(환경 변수 값, 키 파일 이름)가 달라진다.
+
+증거: [17_su.txt](docs/evidence/17_su.txt)
+
+</details>
 
 > **이제 2.2로 돌아가 방화벽 차단 시험을 한다.** 앱이 15034에서 대기 중이므로 [2.2 방화벽 설정](#22-방화벽-설정)의 시험(컨테이너 안에서 `/usr/sbin/sshd -p 8080` 실행 → 호스트의 다른 터미널에서 포트 확인)을 실행한다. `20022 open`, `15034 open`, `8080 blocked`가 나와야 한다. 시험용 서비스를 끄는 `pkill -f 'sshd.*-p 8080'`까지 실행한 뒤 2.7로 넘어간다.
 
@@ -4327,6 +4578,7 @@ logrotate에도 압축(`compress`), 이동(`olddir`), 기간 삭제(`maxage`) �
 - **[14_review.txt](docs/evidence/14_review.txt):** 명령 비교, 리슨 실패, nginx 전환, 로그 급증 대응을 확인한 기록
 - **[15_checks.txt](docs/evidence/15_checks.txt):** SSH, 부트 성공과 실패, 관제 사례, 권한, cron, 자동 회전을 시험 방법과 함께 정리한 기록
 - **[16_hands_on.txt](docs/evidence/16_hands_on.txt):** 이 문서의 부하 시험(2.8), 실제 로그 폴더의 10MB 회전(2.9)과 7일 지난 로그 처리(3.2) 명령을 그대로 실행한 기록
+- **[17_su.txt](docs/evidence/17_su.txt):** `su`와 `su -`로 앱을 직접 실행했을 때 환경 변수와 부트 결과를 비교한 기록(2.6)
 
 </details>
 
@@ -4757,6 +5009,7 @@ awk -F'DISK_USED:' '{sub(/%/,"",$2); if ($2+0 > 80) print}' /var/log/agent-app/m
 ├── docker-compose.yml    컨테이너를 실행하는 설정
 ├── .dockerignore         이미지에 넣지 않을 파일 목록
 ├── .gitignore            저장소에 올리지 않을 파일 목록
+├── .gitattributes        줄 끝을 LF로 고정하는 규칙(1.6)
 ├── app/
 │   └── agent-app-linux-x86    과제에서 제공한 앱
 ├── bin/                  서버에서 운영에 쓰는 스크립트
@@ -4905,6 +5158,7 @@ docker exec -it agent-server su - agent-admin
 | 증상 | 원인 | 조치 |
 |---|---|---|
 | 문서대로 설정해도 앱 부팅 실패 | 바이너리가 요구하는 키 경로·파일명이 다름 | 1.4 참고 |
+| Windows에서 빌드한 컨테이너에서 `start.sh`가 `/usr/bin/env: 'bash\r': No such file or directory`로 실패 | Windows용 git이 파일을 꺼낼 때 줄 끝을 CRLF로 바꾸고, 그 파일이 그대로 이미지에 복사됨 | `.gitattributes`로 줄 끝을 LF로 고정(1.6) |
 | 앱에 SIGINT를 보내도 종료되지 않음 | 셸이 백그라운드(`&`) 작업에 SIGINT 무시를 상속시킴(`/proc/PID/status`의 `SigIgn`으로 확인) | `env --default-signal=INT,QUIT`로 실행 |
 | 방화벽이 허용하는데도 외부에서 15034 접속이 세 번째부터 시간 초과 | 앱이 대기 중인 접속을 처리하지 않아 대기열(크기 1)이 가득 참. `ss -ltn`의 `Recv-Q`가 2로 남는 것으로 확인 | 앱 재시작(2.2) |
 

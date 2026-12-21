@@ -1,0 +1,14 @@
+# .gitattributes - git 이 파일을 저장하고 꺼낼 때의 처리 방식
+#
+# 이 프로젝트의 스크립트와 설정 파일은 리눅스 컨테이너 안에서 실행된다. 리눅스는 줄 끝이
+# LF 여야 하는데, Windows 의 git 은 기본 설정(core.autocrlf=true)에서 파일을 꺼낼 때 줄 끝을
+# CRLF 로 바꾼다. 그 상태로 빌드하면 '/usr/bin/env: 'bash\r'' 오류로 스크립트가 실행되지 않는다.
+# 이 파일은 저장소에 함께 올라가므로, 각자의 git 설정과 관계없이 모든 컴퓨터에 같은 규칙이 적용된다.
+# (README 1.6)
+
+# text=auto  git 이 글자 파일인지 스스로 판단해, 글자 파일만 줄 끝을 바꾼다
+# eol=lf     Windows, macOS, 리눅스 어디서 꺼내도 줄 끝을 LF 로 둔다
+* text=auto eol=lf
+
+# 제공 앱은 실행 파일(바이너리)이다. 줄 끝 변환을 포함해 내용을 절대 바꾸지 않는다.
+app/agent-app-linux-x86 binary
